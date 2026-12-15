@@ -25,6 +25,8 @@ public class Config {
     public String modeloOllama() { return vazioOu(prefs.getString("modelo_ollama", ""), MODELO_OLLAMA_PADRAO); }
     public boolean falar() { return prefs.getBoolean("falar", true); }
     public int maxPassos() { return prefs.getInt("max_passos", 15); }
+    public boolean bolha() { return prefs.getBoolean("bolha", true); }
+    public void bolha(boolean ligada) { prefs.edit().putBoolean("bolha", ligada).apply(); }
 
     public void salvar(String cerebro, String chave, String modeloClaude, String url, String modeloOllama,
                        boolean falar, int maxPassos) {

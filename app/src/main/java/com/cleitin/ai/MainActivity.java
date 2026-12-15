@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     private ScrollView rolagem;
     private EditText campo;
     private TextView status;
-    private Button botaoAcessibilidade, botaoParar, botaoEnviar;
+    private Button botaoAcessibilidade, botaoParar, botaoEnviar, botaoPermissoes, botaoBolha;
     private TextToSpeech tts;
     private boolean ttsPronto = false;
     private Config config;
@@ -131,6 +131,24 @@ public class MainActivity extends Activity {
         lpc.leftMargin = dp(8);
         linhaBotoes.addView(botaoConfig, lpc);
         raiz.addView(linhaBotoes);
+
+        LinearLayout linha2 = new LinearLayout(this);
+        linha2.setOrientation(LinearLayout.HORIZONTAL);
+        linha2.setPadding(0, dp(8), 0, 0);
+        botaoPermissoes = botao("Dar permissões", VERDE_ESCURO);
+        botaoPermissoes.setOnClickListener(v -> requestPermissions(PERMISSOES, 20));
+        Button botaoNotas = botao("Notas", Color.parseColor("#2C2C2C"));
+        botaoNotas.setOnClickListener(v -> startActivity(new Intent(this, NotasActivity.class)));
+        botaoBolha = botao("Bolinha", Color.parseColor("#2C2C2C"));
+        botaoBolha.setOnClickListener(v -> alternarBolha());
+        linha2.addView(botaoPermissoes, new LinearLayout.LayoutParams(0, -2, 1.3f));
+        LinearLayout.LayoutParams lpn = new LinearLayout.LayoutParams(0, -2, 1);
+        lpn.leftMargin = dp(8);
+        linha2.addView(botaoNotas, lpn);
+        LinearLayout.LayoutParams lpbo = new LinearLayout.LayoutParams(0, -2, 1);
+        lpbo.leftMargin = dp(8);
+        linha2.addView(botaoBolha, lpbo);
+        raiz.addView(linha2);
 
         rolagem = new ScrollView(this);
         conversa = new LinearLayout(this);
@@ -230,8 +248,44 @@ public class MainActivity extends Activity {
         rolagem.post(() -> rolagem.fullScroll(View.FOCUS_DOWN));
     }
 
+    private static final String[] PERMISSOES = {
+            android.Manifest.permission.RECORD_AUDIO,
+            android.Manifest.permission.READ_CONTACTS,
+            android.Manifest.permission.READ_CALENDAR,
+            android.Manifest.permission.WRITE_CALENDAR};
+
+    private boolean faltaPermissao() {
+        for (String p : PERMISSOES) {
+            if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        atualizarStatus();
+    }
+
+    private void alternarBolha() {
+        if (!CleitinService.ativo()) {
+            adicionar("cleitin", "A bolinha aparece quando a acessibilidade está ativa.");
+            explicarAcessibilidade();
+            return;
+        }
+        boolean ligar = !config.bolha();
+        config.bolha(ligar);
+        CleitinService.get().mostrarBolha(ligar);
+        adicionar("cleitin", ligar
+                ? "Bolinha ligada! Toque nela em qualquer app para falar comigo. Arraste para mudar de lugar, segure para abrir o app."
+                : "Bolinha desligada.");
+        atualizarStatus();
+    }
+
     private void atualizarStatus() {
         boolean acess = CleitinService.ativo();
+        botaoPermissoes.setVisibility(faltaPermissao() ? View.VISIBLE : View.GONE);
+        botaoBolha.setText(config.bolha() ? "Bolinha: on" : "Bolinha: off");
         Cerebro c = config.criarCerebro();
         status.setText("Acessibilidade: " + (acess ? "ativa ✓" : "desligada")
                 + "   ·   Cérebro: " + (c == null ? "nenhum (só comandos rápidos)" : c.nome()));

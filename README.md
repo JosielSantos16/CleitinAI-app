@@ -18,6 +18,8 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "brilho 50%", "brilho no máximo" | brilho (pede uma permissão na primeira vez) |
 | "pausa", "continua", "próxima", "música anterior" | controle de mídia |
 | "me acorda às 7", "alarme para 6:30", "timer de 5 minutos" | alarme e timer |
+| "anota comprar pão", "ideia: app de ônibus", "lê minhas notas", "apaga a última nota" | notas e caderno de ideias, guardados no Cleitin |
+| "marca dentista sexta às 15h", "lembra que tenho prova dia 18/12 às 8h", "o que eu tenho amanhã?" | cria e consulta eventos no calendário, sem abrir a agenda |
 | "liga para Maria" | abre o discador com o número (você toca em ligar) |
 | "manda mensagem para Maria dizendo chego já" | abre o WhatsApp com a mensagem pronta (você toca em enviar) |
 | "toca Mamonas Assassinas no Spotify" | toca direto no Spotify |
@@ -25,6 +27,8 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "navega até a rodoviária", "onde fica o shopping" | Google Maps |
 | "voltar", "início", "recentes", "notificações", "bloquear tela", "tirar print" | ações do sistema |
 | "o que você sabe fazer?" | lista os comandos |
+
+**Bolinha flutuante:** com a acessibilidade ativa, uma bolinha "C" fica por cima de qualquer app. Toque nela e fale: o Cleitin faz o pedido **sem você sair do app em que está** (notas, agenda, volume, lanterna, música...). Arraste para mudar de lugar, segure para abrir o app. Durante o modo agente, tocar nela para o agente.
 
 **Modo agente (opcional):** qualquer outro pedido vai para um cérebro de IA, que lê a tela, decide a próxima ação e repete (até 15 passos):
 - **Claude** (nuvem): precisa de uma chave da API da Anthropic. Com o Haiku, menos de 1 centavo de dólar por tarefa.
@@ -38,8 +42,9 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 2. Abra o arquivo. Se o Android pedir, permita "instalar apps desta fonte".
 3. Abra o CleitinAI e toque em **Ativar acessibilidade**.
    - Se aparecer **"Configuração restrita"**: Configurações → Aplicativos → CleitinAI → ⋮ (três pontinhos) → **Permitir configurações restritas**. Depois ative de novo.
-4. (Opcional) **Configurações** do app → escolha o cérebro.
-5. (Opcional, estilo Jarvis) Configurações do celular → Aplicativos → Aplicativos padrão → **App de assistente digital** → CleitinAI. Assim, segurar o botão lateral/início abre o Cleitin já ouvindo.
+4. Toque em **Dar permissões** (microfone, contatos e agenda).
+5. (Opcional) **Configurações** do app → escolha o cérebro.
+6. (Opcional, estilo Jarvis) Configurações do celular → Aplicativos → Aplicativos padrão → **App de assistente digital** → CleitinAI. Assim, segurar o botão lateral/início abre o Cleitin já ouvindo.
 
 ## Como funciona
 

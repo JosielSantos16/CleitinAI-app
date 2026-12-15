@@ -36,11 +36,31 @@ import java.util.regex.Pattern;
  */
 public class Regras {
 
-    private final Activity act;
+    private final Context ctx;
+    private final Activity act; // null quando o comando vem da bolinha (fora da tela do app)
     private String original;   // pedido como foi escrito (NFC, espaços normalizados)
     private String texto;      // minúsculo e sem acento, mesmo tamanho de `original`
 
-    public Regras(Activity act) { this.act = act; }
+    public Regras(Activity act) { this(act, act); }
+
+    public Regras(Context ctx, Activity act) {
+        this.ctx = ctx;
+        this.act = act;
+    }
+
+    /** Confere permissões; se faltar, pede (na tela do app) ou explica (na bolinha). Devolve a mensagem ou null se ok. */
+    private String faltaPermissao(String oQue, String... permissoes) {
+        List<String> faltando = new ArrayList<>();
+        for (String p : permissoes) {
+            if (ctx.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) faltando.add(p);
+        }
+        if (faltando.isEmpty()) return null;
+        if (act != null) {
+            act.requestPermissions(faltando.toArray(new String[0]), 10);
+            return "Preciso de permissão para " + oQue + ". Toque em Permitir e repita o pedido.";
+        }
+        return "Preciso de permissão para " + oQue + ". Abra o CleitinAI e toque em \"Dar permissões\".";
+    }
 
     // ================================================================ normalização
     public static String semAcento(String s) {
@@ -84,6 +104,8 @@ public class Regras {
         if ((r = midia()) != null) return r;
         if ((r = volume()) != null) return r;
         if ((r = brilho()) != null) return r;
+        if ((r = agenda()) != null) return r;
+        if ((r = notas()) != null) return r;
         if ((r = alarme()) != null) return r;
         if ((r = timer()) != null) return r;
         if ((r = whatsapp()) != null) return r;
@@ -111,6 +133,8 @@ public class Regras {
             + "• Brilho: \"brilho 50%\", \"brilho no máximo\"\n"
             + "• Mídia: \"pausa\", \"continua\", \"próxima\", \"anterior\"\n"
             + "• Alarme e timer: \"me acorda às 7\", \"timer de 5 minutos\"\n"
+            + "• Notas: \"anota comprar pão\", \"ideia: app de ônibus\", \"lê minhas notas\"\n"
+            + "• Agenda: \"marca dentista sexta às 15h\", \"o que eu tenho amanhã?\"\n"
             + "• Ligação: \"liga para Maria\" (abre o discador)\n"
             + "• WhatsApp: \"manda mensagem para Maria dizendo chego já\" (você toca em enviar)\n"
             + "• Música: \"toca Mamonas Assassinas no Spotify\"\n"
@@ -146,8 +170,10 @@ public class Regras {
             case "rapidos": s.ajustesRapidos(); return "Abri os ajustes rápidos.";
             case "bloquear": return s.bloquearTela() ? "Tela bloqueada." : "Não consegui bloquear a tela neste Android.";
             case "print":
-                act.moveTaskToBack(true);
-                SystemClock.sleep(700);
+                if (act != null) {
+                    act.moveTaskToBack(true);
+                    SystemClock.sleep(700);
+                }
                 return s.tirarPrint() ? "Print salvo na galeria." : "Não consegui tirar o print.";
         }
         return null;
@@ -162,7 +188,7 @@ public class Regras {
         if (!m.matches()) return null;
         boolean ligar = !m.group("v").startsWith("des") && !m.group("v").startsWith("apag");
         try {
-            CameraManager cm = (CameraManager) act.getSystemService(Context.CAMERA_SERVICE);
+            CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
             for (String id : cm.getCameraIdList()) {
                 Boolean flash = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
                 if (flash != null && flash) {
@@ -192,7 +218,7 @@ public class Regras {
         else if (PROXIMA.matcher(texto).matches()) { tecla = KeyEvent.KEYCODE_MEDIA_NEXT; msg = "Próxima faixa."; }
         else if (ANTERIOR.matcher(texto).matches()) { tecla = KeyEvent.KEYCODE_MEDIA_PREVIOUS; msg = "Faixa anterior."; }
         else return null;
-        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, tecla));
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, tecla));
         return msg;
@@ -236,7 +262,7 @@ public class Regras {
             + "abaixar|abaixe|baixa|baixar) (o )?(volume|som)( (?<n>\\d{1,2}|[a-z]+))?( vezes)?$");
 
     private String volume() {
-        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         int nivel;
         Matcher m;
@@ -286,23 +312,23 @@ public class Regras {
             if (pct == null) return null;
             if (pct > 100) return "O brilho vai de 0 a 100%.";
         } else if ((m = BRILHO_REL.matcher(texto)).matches()) {
-            int atual = Settings.System.getInt(act.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
+            int atual = Settings.System.getInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
             boolean sobe = m.group("d").startsWith("aument") || m.group("d").startsWith("sob") || m.group("d").startsWith("sub");
             pct = Math.round(atual * 100f / 255f) + (sobe ? 20 : -20);
         } else {
             return null;
         }
-        if (!Settings.System.canWrite(act)) {
-            Intent i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + act.getPackageName()));
+        if (!Settings.System.canWrite(ctx)) {
+            Intent i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
             abrir(i);
             return "Para mudar o brilho, ative \"Permitir modificação das configurações do sistema\" para o CleitinAI "
                     + "e repita o pedido.";
         }
         pct = Math.max(0, Math.min(100, pct));
         int valor = Math.max(1, Math.round(pct * 255f / 100f));
-        Settings.System.putInt(act.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+        Settings.System.putInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
                 Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-        Settings.System.putInt(act.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, valor);
+        Settings.System.putInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, valor);
         return "Brilho em " + pct + "% (brilho automático desligado).";
     }
 
@@ -413,6 +439,103 @@ public class Regras {
         return sb.append(" iniciado.").toString();
     }
 
+    // ================================================================ notas e ideias
+    private static final Pattern IDEIA = p("^((anota|anote|anotar|salva|salve|guarda|guarde) (uma |essa |a )?ideia|ideia|"
+            + "tive uma ideia|nova ideia|minha ideia)( que)? ?:? (?<t>.+)$");
+    private static final Pattern NOTA = p("^(anota|anote|anotar|nota|(cria|crie|criar|salva|salve|faz|faca) uma nota)"
+            + "( ai| isso| (nas|na) (minhas )?notas| no bloco( de notas)?)?( que)? ?:? (?<t>.+)$");
+    private static final Pattern LER_NOTAS = p("^((le|ler|leia|mostra|mostre|fala|quais sao|quais) (as )?(minhas )?(ultimas )?notas"
+            + "|o que (eu )?anotei)$");
+    private static final Pattern LER_IDEIAS = p("^((le|ler|leia|mostra|mostre|fala|quais sao|quais) (as )?(minhas )?(ultimas )?ideias"
+            + "( (de hoje|dessa semana|desta semana|da semana))?)$");
+    private static final Pattern APAGAR_NOTA = p("^(apaga|apague|apagar|deleta|delete|remove|remova|exclui|exclua) "
+            + "(a )?ultima (?<tipo>nota|ideia)$");
+
+    private String notas() {
+        Notas n = new Notas(ctx);
+        Matcher m;
+        if ((m = IDEIA.matcher(texto)).matches()) {
+            String t = trecho(m, "t");
+            n.adicionar(Notas.IDEIA, t);
+            return "💡 Ideia anotada: " + t;
+        }
+        if ((m = NOTA.matcher(texto)).matches()) {
+            String t = trecho(m, "t");
+            n.adicionar(Notas.NOTA, t);
+            return "📝 Anotado: " + t;
+        }
+        if (LER_NOTAS.matcher(texto).matches()) return listarNotas(n.doTipo(Notas.NOTA), "notas", "nota");
+        if ((m = LER_IDEIAS.matcher(texto)).matches()) {
+            List<Notas.Item> ideias = n.doTipo(Notas.IDEIA);
+            if (texto.contains("semana") || texto.contains("hoje")) {
+                long limite = System.currentTimeMillis() - (texto.contains("hoje") ? 24L : 7L * 24) * 3600 * 1000;
+                List<Notas.Item> recentes = new ArrayList<>();
+                for (Notas.Item it : ideias) if (it.quando >= limite) recentes.add(it);
+                ideias = recentes;
+            }
+            return listarNotas(ideias, "ideias", "ideia");
+        }
+        if ((m = APAGAR_NOTA.matcher(texto)).matches()) {
+            String tipo = m.group("tipo").equals("ideia") ? Notas.IDEIA : Notas.NOTA;
+            String t = n.apagarUltima(tipo);
+            return t == null ? "Não tem " + m.group("tipo") + " para apagar." : "Apaguei: " + t;
+        }
+        return null;
+    }
+
+    private static String listarNotas(List<Notas.Item> itens, String plural, String singular) {
+        if (itens.isEmpty()) return "Você ainda não tem " + plural + " anotadas.";
+        StringBuilder sb = new StringBuilder();
+        int ini = Math.max(0, itens.size() - 5);
+        sb.append(itens.size() == 1 ? "Você tem 1 " + singular : "Você tem " + itens.size() + " " + plural)
+          .append(itens.size() > 5 ? ". As últimas 5:\n" : ":\n");
+        for (int i = itens.size() - 1; i >= ini; i--) sb.append("• ").append(itens.get(i).texto).append('\n');
+        return sb.toString().trim();
+    }
+
+    // ================================================================ agenda
+    private static final Pattern AGENDA_VER = p("^(o que (eu )?tenho|qual (e )?(a )?minha agenda|minha agenda|meus compromissos|"
+            + "(tenho|eu tenho) (algum )?compromisso|agenda)( (pra|para|de|na|no))? ?(?<q>hoje|amanha|depois de amanha|"
+            + "essa semana|esta semana|semana)?$");
+    private static final Pattern AGENDA_CRIAR = p("^(marca|marcar|marque|agenda|agendar|agende|cria (um )?evento|criar (um )?evento|"
+            + "(anota|coloca|coloque|poe|bota|adiciona|adicione|salva|salve) (isso )?na (minha )?agenda|lembra que (eu )?tenho)"
+            + "( (um|uma))?:? (?<r>.+)$");
+
+    private String agenda() {
+        Matcher m;
+        if ((m = AGENDA_VER.matcher(texto)).matches() && !texto.equals("agenda")) {
+            String falta = faltaPermissao("ver sua agenda", Manifest.permission.READ_CALENDAR);
+            if (falta != null) return falta;
+            String q = m.group("q") == null ? "hoje" : m.group("q");
+            java.util.Calendar de = java.util.Calendar.getInstance();
+            de.set(java.util.Calendar.HOUR_OF_DAY, 0);
+            de.set(java.util.Calendar.MINUTE, 0);
+            de.set(java.util.Calendar.SECOND, 0);
+            int dias = 1;
+            String nome = "hoje";
+            if (q.equals("amanha")) { de.add(java.util.Calendar.DAY_OF_MONTH, 1); nome = "amanhã"; }
+            else if (q.equals("depois de amanha")) { de.add(java.util.Calendar.DAY_OF_MONTH, 2); nome = "depois de amanhã"; }
+            else if (q.contains("semana")) { dias = 7; nome = "nos próximos 7 dias"; }
+            java.util.Calendar ate = (java.util.Calendar) de.clone();
+            ate.add(java.util.Calendar.DAY_OF_MONTH, dias);
+            List<String> eventos = new Agenda(ctx).listar(de, ate);
+            if (eventos.isEmpty()) return "Você não tem nada na agenda " + nome + ".";
+            return "Sua agenda " + nome + ":\n• " + String.join("\n• ", eventos);
+        }
+        if ((m = AGENDA_CRIAR.matcher(texto)).matches()
+                && !m.group("r").matches("^(o |um |uma )?(alarme|despertador|timer|temporizador)\\b.*")) {
+            int ini = m.start("r");
+            Agenda.Evento e = Agenda.interpretar(texto.substring(ini), original.substring(ini), java.util.Calendar.getInstance());
+            if (e == null) return "Para quando? Exemplo: \"marca reunião sexta às 15h\".";
+            String falta = faltaPermissao("mexer na sua agenda", Manifest.permission.READ_CALENDAR,
+                    Manifest.permission.WRITE_CALENDAR);
+            if (falta != null) return falta;
+            if (!new Agenda(ctx).criar(e)) return "Não achei um calendário onde eu possa salvar.";
+            return "📅 Marquei \"" + e.titulo + "\" para " + Agenda.descrever(e) + ".";
+        }
+        return null;
+    }
+
     // ================================================================ contatos
     /** [nome, número] do contato, ou null. Se precisar de permissão, pede e devolve null com aviso em `avisoContato`. */
     private String avisoContato;
@@ -421,14 +544,14 @@ public class Regras {
         avisoContato = null;
         String digitos = alvo.replaceAll("\\D", "");
         if (digitos.length() >= 8 && !normalizar(alvo).matches(".*[a-z].*")) return new String[]{alvo, alvo};
-        if (act.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            act.requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 10);
-            avisoContato = "Preciso da permissão de contatos. Toque em Permitir e repita o pedido.";
+        String falta = faltaPermissao("ler seus contatos", Manifest.permission.READ_CONTACTS);
+        if (falta != null) {
+            avisoContato = falta;
             return null;
         }
         String[] pedidas = normalizar(alvo).split(" ");
         List<String[]> achados = new ArrayList<>();
-        Cursor c = act.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+        Cursor c = ctx.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                         ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null);
         if (c != null) {
@@ -689,7 +812,7 @@ public class Regras {
         if (alvo.contains(" e ")) return null; // pedido composto: vai para o agente
         String[] app = acharApp(alvo);
         if (app == null) return null; // pode ser pedido composto: vai para o agente
-        Intent i = act.getPackageManager().getLaunchIntentForPackage(app[1]);
+        Intent i = ctx.getPackageManager().getLaunchIntentForPackage(app[1]);
         if (i == null) return null;
         abrir(i);
         return "Abrindo " + app[0] + ".";
@@ -715,13 +838,13 @@ public class Regras {
         return comeco != null ? comeco : contem;
     }
 
-    private String[] acharApp(String alvo) { return acharAppNoCelular(act, alvo); }
+    private String[] acharApp(String alvo) { return acharAppNoCelular(ctx, alvo); }
 
     // ================================================================ utilitários
     private boolean abrir(Intent i) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            act.startActivity(i);
+            ctx.startActivity(i);
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;
@@ -730,7 +853,7 @@ public class Regras {
 
     private boolean instalado(String pacote) {
         try {
-            act.getPackageManager().getPackageInfo(pacote, 0);
+            ctx.getPackageManager().getPackageInfo(pacote, 0);
             return true;
         } catch (PackageManager.NameNotFoundException e) {
             return false;

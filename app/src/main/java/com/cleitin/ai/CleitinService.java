@@ -20,6 +20,7 @@ import java.util.List;
 public class CleitinService extends AccessibilityService {
 
     private static volatile CleitinService instancia;
+    private Bolha bolha;
 
     public static CleitinService get() { return instancia; }
 
@@ -29,17 +30,21 @@ public class CleitinService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instancia = this;
+        bolha = new Bolha(this);
+        if (new Config(this).bolha()) bolha.mostrar();
     }
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         instancia = null;
+        if (bolha != null) bolha.destruir();
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
         instancia = null;
+        if (bolha != null) bolha.destruir();
         super.onDestroy();
     }
 
@@ -48,6 +53,12 @@ public class CleitinService extends AccessibilityService {
 
     @Override
     public void onInterrupt() { }
+
+    /** Liga ou desliga a bolinha flutuante (chamado pela tela do app). */
+    public void mostrarBolha(boolean ligar) {
+        if (bolha == null) bolha = new Bolha(this);
+        if (ligar) bolha.mostrar(); else bolha.esconder();
+    }
 
     // ================================================================ leitura da tela
     /** Um item da tela que o agente pode usar. */

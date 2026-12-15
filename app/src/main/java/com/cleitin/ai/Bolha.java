@@ -1,0 +1,338 @@
+package com.cleitin.ai;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Locale;
+
+/**
+ * Bolinha flutuante do Cleitin, por cima de qualquer app.
+ * Toque: ouve um comando (sem sair do app atual). Arrastar: muda de lugar. Segurar: abre o app.
+ * Durante o modo agente, tocar na bolinha para o agente.
+ */
+public class Bolha {
+
+    private static final int VERDE = Color.parseColor("#0F6E56");
+    private static final int VERMELHO = Color.parseColor("#A32D2D");
+    private static final int AMBAR = Color.parseColor("#BA7517");
+
+    private final CleitinService servico;
+    private final WindowManager wm;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Config config;
+
+    private LinearLayout raiz;
+    private TextView bola, balao;
+    private WindowManager.LayoutParams lp;
+    private boolean visivel = false;
+    private boolean direita = false; // bolinha grudada na borda direita (balão abre para a esquerda)
+
+    private SpeechRecognizer reconhecedor;
+    private boolean ouvindo = false;
+    private TextToSpeech tts;
+    private boolean ttsPronto = false;
+    private Agente agente;
+    private final Runnable esconderBalao = () -> { if (balao != null) balao.setVisibility(View.GONE); };
+
+    public Bolha(CleitinService servico) {
+        this.servico = servico;
+        this.wm = (WindowManager) servico.getSystemService(android.content.Context.WINDOW_SERVICE);
+        this.config = new Config(servico);
+        tts = new TextToSpeech(servico, st -> {
+            if (st == TextToSpeech.SUCCESS) {
+                tts.setLanguage(new Locale("pt", "BR"));
+                ttsPronto = true;
+            }
+        });
+    }
+
+    // ================================================================ mostrar / esconder
+    public void mostrar() {
+        if (visivel) return;
+        if (raiz == null) montar();
+        try {
+            wm.addView(raiz, lp);
+            visivel = true;
+        } catch (Exception ignorado) { }
+    }
+
+    public void esconder() {
+        if (!visivel) return;
+        try { wm.removeView(raiz); } catch (Exception ignorado) { }
+        visivel = false;
+    }
+
+    public boolean visivel() { return visivel; }
+
+    public void destruir() {
+        esconder();
+        if (reconhecedor != null) reconhecedor.destroy();
+        if (tts != null) tts.shutdown();
+        if (agente != null) agente.parar();
+    }
+
+    private void montar() {
+        raiz = new LinearLayout(servico);
+        raiz.setOrientation(LinearLayout.HORIZONTAL);
+        raiz.setGravity(Gravity.CENTER_VERTICAL);
+
+        bola = new TextView(servico);
+        bola.setText("C");
+        bola.setTextSize(22);
+        bola.setTypeface(Typeface.DEFAULT_BOLD);
+        bola.setTextColor(Color.WHITE);
+        bola.setGravity(Gravity.CENTER);
+        bola.setBackground(circulo(VERDE));
+        bola.setElevation(dp(6));
+        raiz.addView(bola, new LinearLayout.LayoutParams(dp(54), dp(54)));
+
+        balao = new TextView(servico);
+        balao.setTextSize(14);
+        balao.setTextColor(Color.parseColor("#E1F5EE"));
+        balao.setMaxWidth(dp(240));
+        balao.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable fundo = new GradientDrawable();
+        fundo.setColor(Color.parseColor("#E6232826"));
+        fundo.setCornerRadius(dp(12));
+        balao.setBackground(fundo);
+        balao.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(-2, -2);
+        lpb.setMarginStart(dp(8));
+        raiz.addView(balao, lpb);
+
+        lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = 0;
+        lp.y = servico.getResources().getDisplayMetrics().heightPixels / 3;
+
+        bola.setOnTouchListener(new View.OnTouchListener() {
+            float x0, y0;
+            int lx0, ly0;
+            long t0;
+            boolean arrastou;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        x0 = ev.getRawX(); y0 = ev.getRawY();
+                        lx0 = lp.x; ly0 = lp.y;
+                        t0 = SystemClock.uptimeMillis();
+                        arrastou = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getRawX() - x0, dy = ev.getRawY() - y0;
+                        if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) arrastou = true;
+                        if (arrastou) {
+                            lp.x = direita ? lx0 - (int) dx : lx0 + (int) dx;
+                            lp.y = Math.max(0, ly0 + (int) dy);
+                            atualizar();
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (arrastou) {
+                            grudarNaBorda();
+                        } else if (SystemClock.uptimeMillis() - t0 > 600) {
+                            abrirApp();
+                        } else {
+                            tocou();
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private void atualizar() {
+        if (visivel) {
+            try { wm.updateViewLayout(raiz, lp); } catch (Exception ignorado) { }
+        }
+    }
+
+    private void grudarNaBorda() {
+        DisplayMetrics dm = servico.getResources().getDisplayMetrics();
+        int esquerdaDaBola = direita ? dm.widthPixels - lp.x - dp(54) : lp.x;
+        direita = esquerdaDaBola + dp(27) >= dm.widthPixels / 2;
+        lp.gravity = Gravity.TOP | (direita ? Gravity.END : Gravity.START);
+        lp.x = 0;
+        raiz.setLayoutDirection(direita ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        atualizar();
+    }
+
+    private void abrirApp() {
+        Intent i = new Intent(servico, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        servico.startActivity(i);
+    }
+
+    // ================================================================ toque
+    private void tocou() {
+        if (agente != null) {
+            agente.parar();
+            dizer("Parando o agente…", false);
+            return;
+        }
+        if (ouvindo) {
+            if (reconhecedor != null) reconhecedor.stopListening();
+            return;
+        }
+        ouvir();
+    }
+
+    private void ouvir() {
+        if (servico.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            dizer("Preciso do microfone. Abra o CleitinAI e toque em \"Dar permissões\".", true);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(servico)) {
+            dizer("Este celular não tem reconhecimento de voz disponível.", true);
+            return;
+        }
+        if (reconhecedor == null) {
+            reconhecedor = SpeechRecognizer.createSpeechRecognizer(servico);
+            reconhecedor.setRecognitionListener(new Ouvinte());
+        }
+        if (ttsPronto) tts.stop();
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        ouvindo = true;
+        bola.setBackground(circulo(VERMELHO));
+        bola.setText("🎤");
+        dizer("Ouvindo…", false);
+        reconhecedor.startListening(i);
+    }
+
+    private class Ouvinte implements RecognitionListener {
+        @Override public void onReadyForSpeech(Bundle b) { }
+        @Override public void onBeginningOfSpeech() { }
+        @Override public void onRmsChanged(float v) { }
+        @Override public void onBufferReceived(byte[] b) { }
+        @Override public void onEndOfSpeech() { }
+        @Override public void onPartialResults(Bundle b) { }
+        @Override public void onEvent(int t, Bundle b) { }
+
+        @Override
+        public void onError(int erro) {
+            pararDeOuvir();
+            String msg = erro == SpeechRecognizer.ERROR_NO_MATCH || erro == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    ? "Não entendi. Toque e fale de novo."
+                    : "Erro no microfone (" + erro + "). Tente de novo.";
+            dizer(msg, false);
+        }
+
+        @Override
+        public void onResults(Bundle b) {
+            pararDeOuvir();
+            ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (r == null || r.isEmpty()) {
+                dizer("Não entendi. Toque e fale de novo.", false);
+                return;
+            }
+            processar(r.get(0));
+        }
+    }
+
+    private void pararDeOuvir() {
+        ouvindo = false;
+        bola.setBackground(circulo(VERDE));
+        bola.setText("C");
+    }
+
+    // ================================================================ comando
+    private void processar(String comando) {
+        String resposta;
+        try {
+            resposta = new Regras(servico, null).tentar(comando);
+        } catch (Exception e) {
+            resposta = "Deu um erro: " + e.getMessage();
+        }
+        if (resposta != null) {
+            dizer("“" + comando + "”\n" + resposta, true);
+            return;
+        }
+        Cerebro cerebro = config.criarCerebro();
+        if (cerebro == null) {
+            dizer("“" + comando + "”\nNão conheço esse comando. Ligue um cérebro nas Configurações para pedidos livres.", true);
+            return;
+        }
+        bola.setBackground(circulo(AMBAR));
+        bola.setText("■");
+        dizer("“" + comando + "”\nModo agente… (toque na bolinha para parar)", false);
+        agente = new Agente(servico, cerebro, config.maxPassos());
+        agente.executar(comando, new Agente.Ouvinte() {
+            @Override
+            public void progresso(String linha) {
+                ui.post(() -> { if (linha.startsWith("→")) mostrarBalao(linha, 0); });
+            }
+
+            @Override
+            public void fim(String resposta, String uso) {
+                ui.post(() -> {
+                    agente = null;
+                    bola.setBackground(circulo(VERDE));
+                    bola.setText("C");
+                    dizer("🤖 " + resposta, true);
+                });
+            }
+        });
+    }
+
+    /** Mostra no balão e, se `falar`, diz em voz alta. */
+    private void dizer(String texto, boolean falar) {
+        mostrarBalao(texto, falar ? 8000 : 4000);
+        if (falar && ttsPronto && config.falar()) {
+            String fala = texto.contains("\n") ? texto.substring(texto.indexOf('\n') + 1) : texto;
+            fala = fala.replaceAll("[•“”\"→🤖📝💡📅]", " ");
+            if (fala.length() > 300) fala = fala.substring(0, 300);
+            tts.speak(fala, TextToSpeech.QUEUE_FLUSH, null, "bolha");
+        }
+    }
+
+    private void mostrarBalao(String texto, long ms) {
+        if (balao == null) return;
+        ui.removeCallbacks(esconderBalao);
+        balao.setText(texto);
+        balao.setVisibility(View.VISIBLE);
+        if (ms > 0) ui.postDelayed(esconderBalao, ms);
+    }
+
+    // ================================================================ util
+    private GradientDrawable circulo(int cor) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(cor);
+        g.setStroke(dp(2), Color.parseColor("#9FE1CB"));
+        return g;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * servico.getResources().getDisplayMetrics().density);
+    }
+}
