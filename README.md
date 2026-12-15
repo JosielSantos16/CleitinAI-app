@@ -10,7 +10,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 
 | Você diz | O que acontece |
 |---|---|
-| "abre o WhatsApp", "abrir calculadora" | abre o app pelo nome que aparece no celular |
+| "abre o WhatsApp", "entra no meu Nubank", "abre minha calculadora" | abre o app pelo nome que aparece no celular |
 | "Wi-Fi", "vai em bateria", "sobre o telefone" | abre a tela certa das configurações |
 | "liga o Wi-Fi", "desativa o Bluetooth" | abre o painel para você tocar (o Android não deixa apps ligarem isso sozinhos) |
 | "liga a lanterna" | liga/desliga a lanterna |

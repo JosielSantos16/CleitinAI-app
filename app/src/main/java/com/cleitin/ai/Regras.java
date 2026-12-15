@@ -598,6 +598,14 @@ public class Regras {
                 + (m.group("v").startsWith("des") ? "desligar." : "ligar.");
     }
 
+    // ================================================================ possessivos
+    private static final Pattern POSSESSIVO = p("^((o|a|os|as) )?(meu|minha|meus|minhas|seu|sua|seus|suas) ");
+
+    /** "meu whatsapp" -> "whatsapp", "as minhas notificacoes" -> "notificacoes" */
+    static String semPossessivo(String alvo) {
+        return POSSESSIVO.matcher(alvo.trim()).replaceFirst("").trim();
+    }
+
     // ================================================================ configurações
     private static final LinkedHashMap<String, String> TOPICOS = new LinkedHashMap<>();
     static {
@@ -634,12 +642,12 @@ public class Regras {
     private String configuracoes() {
         Matcher m = IR.matcher(texto);
         if (!m.matches()) return null;
-        String alvo = m.group("alvo").trim();
+        String alvo = semPossessivo(m.group("alvo"));
         for (Map.Entry<String, String> e : TOPICOS.entrySet()) {
             if (alvo.matches(e.getKey())) {
                 if (!abrir(new Intent(e.getValue()))) abrir(new Intent(Settings.ACTION_SETTINGS));
                 String nome = alvo.equals("configuracoes") || alvo.equals("config") || alvo.equals("ajustes")
-                        ? "as configurações" : "as configurações de " + trecho(m, "alvo");
+                        ? "as configurações" : "as configurações de " + alvo;
                 return "Abrindo " + nome + ".";
             }
         }
@@ -647,13 +655,16 @@ public class Regras {
     }
 
     // ================================================================ abrir app
-    private static final Pattern ABRIR = p("^(abre|abrir|abra|abri|inicia|iniciar|inicie|executa|executar|roda|rodar) "
-            + "(o |a |os |as )?(app |aplicativo )?(?<alvo>.+)$");
+    private static final Pattern ABRIR = p("^(abre|abrir|abra|abri|inicia|iniciar|inicie|executa|executar|roda|rodar|"
+            + "entra|entrar|entre|vai|va|ir|acessa|acessar|acesse) ((no|na|em|nos|nas|para|pra|pro|o|a|os|as) )?"
+            + "(app |aplicativo )?(?<alvo>.+)$");
 
     private String abrirApp() {
         Matcher m = ABRIR.matcher(texto);
         if (!m.matches()) return null;
-        String alvo = m.group("alvo").trim();
+        String alvo = semPossessivo(m.group("alvo"));
+        alvo = alvo.replaceFirst("^(app|aplicativo) ", "");
+        if (alvo.contains(" e ")) return null; // pedido composto: vai para o agente
         String[] app = acharApp(alvo);
         if (app == null) return null; // pode ser pedido composto: vai para o agente
         Intent i = act.getPackageManager().getLaunchIntentForPackage(app[1]);
