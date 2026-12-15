@@ -12,7 +12,10 @@ public class Config {
 
     public static final String MODELO_CLAUDE_PADRAO = "claude-haiku-5-5";
     public static final String MODELO_OLLAMA_PADRAO = "qwen2.5:3b";
+    /** Modelo esperto: usado no modo agente. */
     public static final String MODELO_GEMINI_PADRAO = "gemini-flash-latest";
+    /** Modelo rápido: usado para entender frases (uma chamada curta). */
+    public static final String MODELO_GEMINI_RAPIDO_PADRAO = "gemini-flash-lite-latest";
 
     private final SharedPreferences prefs;
 
@@ -28,8 +31,21 @@ public class Config {
     public String chaveGemini() { return prefs.getString("chave_gemini", "").trim(); }
     public String modeloGemini() { return vazioOu(prefs.getString("modelo_gemini", ""), MODELO_GEMINI_PADRAO); }
 
-    public void salvarGemini(String chave, String modelo) {
-        prefs.edit().putString("chave_gemini", chave.trim()).putString("modelo_gemini", modelo.trim()).apply();
+    public String modeloGeminiRapido() {
+        return vazioOu(prefs.getString("modelo_gemini_rapido", ""), MODELO_GEMINI_RAPIDO_PADRAO);
+    }
+
+    public void salvarGemini(String chave, String modelo, String modeloRapido) {
+        prefs.edit().putString("chave_gemini", chave.trim()).putString("modelo_gemini", modelo.trim())
+                .putString("modelo_gemini_rapido", modeloRapido.trim()).apply();
+    }
+
+    /** Cérebro para entender frases: o mais rápido disponível (no Gemini, o Flash-Lite). */
+    public Cerebro criarCerebroRapido() {
+        if (CEREBRO_GEMINI.equals(cerebro()) && !chaveGemini().isEmpty()) {
+            return new CerebroGemini(chaveGemini(), modeloGeminiRapido());
+        }
+        return criarCerebro();
     }
 
     public boolean falar() { return prefs.getBoolean("falar", true); }

@@ -383,7 +383,7 @@ public class MainActivity extends Activity {
         adicionar("sistema", "Pensando…");
         botaoEnviar.setEnabled(false);
         new Thread(() -> {
-            String traduzido = Interprete.traduzir(cerebro, comando);
+            String traduzido = Interprete.traduzir(config.criarCerebroRapido(), comando);
             ui.post(() -> {
                 botaoEnviar.setEnabled(true);
                 String resp = null;

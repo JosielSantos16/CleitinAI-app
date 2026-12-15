@@ -22,7 +22,7 @@ public class ConfigActivity extends Activity {
 
     private Config config;
     private RadioGroup grupo;
-    private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini;
+    private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini, modeloGeminiRapido;
     private CheckBox falar, conversa, vigia;
     private EditText palavras;
     private TextView ouvido;
@@ -65,7 +65,10 @@ public class ConfigActivity extends Activity {
                 + "3. Cole aqui. Não precisa de cartão. A cota grátis tem limite de pedidos por dia, e o Google pode usar "
                 + "o que é enviado para melhorar os modelos dele (no modo agente, isso inclui o texto da tela).");
         chaveGemini = campo(l, "Chave do Gemini (AIza...)", config.chaveGemini(), true);
-        modeloGemini = campo(l, "Modelo (padrão: " + Config.MODELO_GEMINI_PADRAO + ")",
+        texto(l, "Dois modelos: o rápido entende suas frases; o esperto é usado no modo agente. Deixe em branco para o padrão.");
+        modeloGeminiRapido = campo(l, "Modelo rápido (padrão: " + Config.MODELO_GEMINI_RAPIDO_PADRAO + ")",
+                config.modeloGeminiRapido().equals(Config.MODELO_GEMINI_RAPIDO_PADRAO) ? "" : config.modeloGeminiRapido(), false);
+        modeloGemini = campo(l, "Modelo esperto (padrão: " + Config.MODELO_GEMINI_PADRAO + ")",
                 config.modeloGemini().equals(Config.MODELO_GEMINI_PADRAO) ? "" : config.modeloGemini(), false);
 
         titulo(l, "Claude");
@@ -161,7 +164,8 @@ public class ConfigActivity extends Activity {
         config.salvar(cerebro, chave.getText().toString(), modeloClaude.getText().toString(),
                 url.getText().toString(), modeloOllama.getText().toString(), falar.isChecked(), max);
         config.conversa(conversa.isChecked());
-        config.salvarGemini(chaveGemini.getText().toString(), modeloGemini.getText().toString());
+        config.salvarGemini(chaveGemini.getText().toString(), modeloGemini.getText().toString(),
+                modeloGeminiRapido.getText().toString());
         config.palavrasAtivacao(palavras.getText().toString());
         config.vigia(vigia.isChecked());
         aplicarVigia(this, config);

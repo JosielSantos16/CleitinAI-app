@@ -16,6 +16,9 @@ public class CerebroGemini extends Cerebro {
     private final String chave;
     private final String modelo;
 
+    /** Como pedir "pense pouco" para cada modelo: 0 = thinkingLevel low, 1 = thinkingBudget 0, 2 = não pedir. */
+    private static final java.util.Map<String, Integer> MODO_PENSAR = new java.util.concurrent.ConcurrentHashMap<>();
+
     public CerebroGemini(String chave, String modelo) {
         this.chave = chave;
         this.modelo = modelo;
@@ -32,21 +35,33 @@ public class CerebroGemini extends Cerebro {
         corpo.put("contents", new JSONArray().put(new JSONObject()
                 .put("role", "user")
                 .put("parts", new JSONArray().put(new JSONObject().put("text", mensagem)))));
-        corpo.put("generationConfig", new JSONObject()
-                .put("temperature", 0.1)
-                .put("maxOutputTokens", 2048)
-                .put("responseMimeType", "application/json"));
+        Integer modoSalvo = MODO_PENSAR.get(modelo);
+        int modo = modoSalvo == null ? 0 : modoSalvo;
 
         Map<String, String> cab = new HashMap<>();
         cab.put("x-goog-api-key", chave);
         String resposta = null;
         Exception ultimo = null;
-        for (int tentativa = 0; tentativa < 3 && resposta == null; tentativa++) {
+        for (int tentativa = 0; tentativa < 5 && resposta == null; tentativa++) {
+            JSONObject gc = new JSONObject()
+                    .put("temperature", 0.1)
+                    .put("maxOutputTokens", 2048)
+                    .put("responseMimeType", "application/json");
+            if (modo == 0) gc.put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"));
+            else if (modo == 1) gc.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
+            corpo.put("generationConfig", gc);
             try {
                 resposta = postJson(BASE + modelo + ":generateContent", corpo.toString(), cab, 60000);
+                MODO_PENSAR.put(modelo, modo);
             } catch (Exception e) {
                 ultimo = e;
                 String m = String.valueOf(e.getMessage());
+                // o modelo não aceita esse jeito de pedir "pense pouco": tenta o próximo
+                if (m.contains("HTTP 400") && modo < 2 && (m.toLowerCase().contains("thinking")
+                        || m.contains("Unknown name") || m.contains("INVALID_ARGUMENT"))) {
+                    modo++;
+                    continue;
+                }
                 boolean sobrecarga = m.contains("HTTP 503") || m.contains("HTTP 500") || m.contains("HTTP 502");
                 if (!sobrecarga) break;
                 Thread.sleep(tentativa == 0 ? 2000 : 5000);
@@ -59,7 +74,8 @@ public class CerebroGemini extends Cerebro {
                 throw new Exception("o Gemini está sobrecarregado agora (pico de uso no Google). Tente de novo em alguns minutos");
             if (m.contains("HTTP 429")) throw new Exception("a cota gratuita do Gemini acabou por agora; tente mais tarde");
             if (m.contains("HTTP 404")) throw new Exception("o modelo \"" + modelo + "\" não existe; confira o nome no AI Studio");
-            if (m.contains("HTTP 400") || m.contains("HTTP 403")) throw new Exception("a chave do Gemini foi recusada; confira nas Configurações");
+            if (m.contains("API_KEY") || m.contains("API key") || m.contains("HTTP 403"))
+                throw new Exception("a chave do Gemini foi recusada; confira nas Configurações");
             throw e;
         }
         JSONObject json = new JSONObject(resposta);

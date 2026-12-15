@@ -406,7 +406,7 @@ public class Bolha {
         bola.setText("…");
         dizer("“" + comando + "”\nPensando…", false);
         new Thread(() -> {
-            String traduzido = Interprete.traduzir(cerebro, comando);
+            String traduzido = Interprete.traduzir(config.criarCerebroRapido(), comando);
             ui.post(() -> {
                 String resp = null;
                 Regras r2 = new Regras(servico, null);
