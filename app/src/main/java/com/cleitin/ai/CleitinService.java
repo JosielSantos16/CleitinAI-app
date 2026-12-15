@@ -267,6 +267,28 @@ public class CleitinService extends AccessibilityService {
         return null;
     }
 
+    /** Como acharNo, mas só aceita itens que passam em `filtro` (ex.: que não são campo de texto). */
+    public AccessibilityNodeInfo acharNoQue(java.util.function.Predicate<AccessibilityNodeInfo> filtro,
+                                            java.util.function.Predicate<String> bate) {
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        return raiz == null ? null : acharNoQue(raiz, filtro, bate, 0);
+    }
+
+    private AccessibilityNodeInfo acharNoQue(AccessibilityNodeInfo n, java.util.function.Predicate<AccessibilityNodeInfo> filtro,
+                                             java.util.function.Predicate<String> bate, int prof) {
+        if (n == null || prof > 40) return null;
+        if (filtro.test(n)) {
+            for (CharSequence cs : new CharSequence[]{n.getText(), n.getContentDescription()}) {
+                if (cs != null && bate.test(Regras.normalizar(cs.toString()).trim())) return n;
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo r = acharNoQue(n.getChild(i), filtro, bate, prof + 1);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
     /** Toca no item (ou no primeiro "pai" dele que aceita toque; senão, toca no meio dele). */
     public boolean clicar(AccessibilityNodeInfo n) {
         AccessibilityNodeInfo c = n;

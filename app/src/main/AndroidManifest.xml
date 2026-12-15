@@ -43,6 +43,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="CleitinAI"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="true">
 

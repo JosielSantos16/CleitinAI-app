@@ -44,9 +44,15 @@ public abstract class Cerebro {
     // ------------------------------------------------------------------ HTTP
     protected static String postJson(String url, String corpo, Map<String, String> cabecalhos, int timeoutMs)
             throws Exception {
+        return postJson(url, corpo, cabecalhos, timeoutMs, 15000);
+    }
+
+    /** @param conectarMs quanto esperar para conectar (curto para servidores da rede de casa, que podem estar desligados) */
+    protected static String postJson(String url, String corpo, Map<String, String> cabecalhos, int timeoutMs, int conectarMs)
+            throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setRequestMethod("POST");
-        con.setConnectTimeout(15000);
+        con.setConnectTimeout(conectarMs);
         con.setReadTimeout(timeoutMs);
         con.setDoOutput(true);
         con.setRequestProperty("Content-Type", "application/json; charset=utf-8");

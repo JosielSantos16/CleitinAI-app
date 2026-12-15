@@ -50,6 +50,16 @@ public class Config {
         prefs.edit().putString("chave_groq", chave.trim()).putString("modelo_groq", modelo.trim()).apply();
     }
 
+    /** FreeLLMAPI (ou outro servidor compatível com a OpenAI) rodando no notebook. */
+    public String urlServidor() { return prefs.getString("url_servidor", "").trim(); }
+    public String chaveServidor() { return prefs.getString("chave_servidor", "").trim(); }
+    public String modeloServidor() { return vazioOu(prefs.getString("modelo_servidor", ""), "auto"); }
+
+    public void salvarServidor(String url, String chave, String modelo) {
+        prefs.edit().putString("url_servidor", url.trim()).putString("chave_servidor", chave.trim())
+                .putString("modelo_servidor", modelo.trim()).apply();
+    }
+
     /** Monta a fila com o que estiver configurado. `rapido`: começa pelo modelo mais rápido. */
     private Cerebro fila(boolean rapido) {
         java.util.List<Cerebro> f = new java.util.ArrayList<>();
@@ -57,7 +67,11 @@ public class Config {
         Cerebro flash = chaveGemini().isEmpty() ? null : new CerebroGemini(chaveGemini(), modeloGemini());
         Cerebro groq = chaveGroq().isEmpty() ? null : new CerebroGroq(chaveGroq(), modeloGroq());
         Cerebro ollama = urlOllama().isEmpty() ? null : new CerebroOllama(urlOllama(), modeloOllama());
-        Cerebro[] ordem = rapido ? new Cerebro[]{lite, groq, flash, ollama} : new Cerebro[]{flash, groq, lite, ollama};
+        // o FreeLLMAPI vem primeiro: ele mesmo troca entre dezenas de provedores grátis
+        Cerebro servidor = urlServidor().isEmpty() ? null : new CerebroGroq(CerebroGroq.endereco(urlServidor()),
+                chaveServidor(), rapido && modeloServidor().equals("auto") ? "auto:fast" : modeloServidor(), "FreeLLMAPI", true);
+        Cerebro[] ordem = rapido ? new Cerebro[]{servidor, lite, groq, flash, ollama}
+                : new Cerebro[]{servidor, flash, groq, lite, ollama};
         for (Cerebro c : ordem) if (c != null) f.add(c);
         if (f.isEmpty()) return null;
         return new CerebroFila(f);

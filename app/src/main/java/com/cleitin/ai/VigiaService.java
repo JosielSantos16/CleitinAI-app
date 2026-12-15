@@ -150,6 +150,7 @@ public class VigiaService extends Service {
             if (ar.getRecordingState() != android.media.AudioRecord.RECORDSTATE_RECORDING) throw new Exception("microfone ocupado");
             short[] buf = new short[2000]; // 1/8 de segundo
             java.util.List<Palavra> ouvidas = new java.util.ArrayList<>();
+            int pedacos = 0, nomeSeguido = 0;
             while (escutando) {
                 int n = ar.read(buf, 0, buf.length);
                 if (n <= 0) { if (n < 0) throw new Exception("erro de leitura " + n); continue; }
@@ -165,9 +166,24 @@ public class VigiaService extends Service {
                     juntar(doNome, g);
                     boolean acorda = System.currentTimeMillis() >= ignorarAte && decidir(doNome, ouvidas, palavra);
                     ouvidas.clear();
+                    nomeSeguido = 0;
                     if (acorda) {
                         ui.post(this::acordar);
                         break;
+                    }
+                } else if (++pedacos % 2 == 0 && System.currentTimeMillis() >= ignorarAte) {
+                    // atalho para responder rápido: a cada 1/4 de segundo olha o "chute" parcial. Se o nome
+                    // aparece duas vezes seguidas e não há outras palavras em volta, acorda sem esperar o fim da fala.
+                    String pn = new JSONObject(nome.getPartialResult()).optString("partial", "");
+                    if (temNome(pn, palavra)) {
+                        String pl = new JSONObject(livre.getPartialResult()).optString("partial", "");
+                        if (++nomeSeguido >= 2 && palavrasFora(pl + " " + textoDe(ouvidas), palavra) <= 1) {
+                            ultimoOuvido = (pl.isEmpty() ? "…" : pl) + "   [nome: " + pn + "]";
+                            ui.post(this::acordar);
+                            break;
+                        }
+                    } else {
+                        nomeSeguido = 0;
                     }
                 }
             }
@@ -208,6 +224,24 @@ public class VigiaService extends Service {
         StringBuilder sb = new StringBuilder();
         for (Palavra p : lista) sb.append(sb.length() > 0 ? " " : "").append(p.w);
         return sb.toString();
+    }
+
+    static boolean temNome(String texto, Pattern palavra) {
+        for (String w : texto.trim().split("\\s+")) {
+            if (!w.isEmpty() && !w.equals("[unk]") && palavra.matcher(Regras.normalizar(w)).find()) return true;
+        }
+        return false;
+    }
+
+    /** Palavras que não são o nome nem "ei"/"oi" (sinal de que é uma frase, não um chamado). */
+    static int palavrasFora(String texto, Pattern palavra) {
+        int n = 0;
+        for (String w : texto.trim().split("\\s+")) {
+            String x = Regras.normalizar(w);
+            if (x.isEmpty() || x.equals("[unk]") || CHAMADAS.contains(x) || palavra.matcher(x).find()) continue;
+            n++;
+        }
+        return n;
     }
 
     private static final java.util.Set<String> CHAMADAS = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -267,7 +301,7 @@ public class VigiaService extends Service {
             ignorarAte = System.currentTimeMillis() + 4000;
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (pm == null || pm.isInteractive()) retomar();
-        })), 300);
+        })), 120);
     }
 
     // ================================================================ palavra

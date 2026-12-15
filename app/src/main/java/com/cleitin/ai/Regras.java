@@ -799,14 +799,11 @@ public class Regras {
         if (!m.matches() || !instalado("com.spotify.music")) return null;
         String q = trecho(m, "q");
         if (q.isEmpty()) return null;
-        // "foco playlist": o Spotify procura primeiro nas suas playlists e começa a tocar do início
-        Intent i = new Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH")
-                .putExtra(android.app.SearchManager.QUERY, q)
-                .putExtra("android.intent.extra.focus", "vnd.android.cursor.item/playlist")
-                .putExtra("android.intent.extra.playlist", q)
-                .setPackage("com.spotify.music");
-        if (abrir(i)) return "Tocando a playlist \"" + q + "\" no Spotify.";
-        return null;
+        // vai em Sua Biblioteca, acha a playlist e dá play (pela tela, com a acessibilidade)
+        if (CleitinService.get() == null) return "Para achar sua playlist preciso da acessibilidade ativa.";
+        emSegundoPlano(() -> SpotifyAuto.tocarMinhaPlaylist(ctx, q));
+        abriuAlgo = true;
+        return "Procurando a playlist \"" + q + "\" na sua biblioteca…";
     }
 
     /** Continua de onde parou: o botão "play" vai para o último app de música (o Spotify lembra a playlist e a música). */

@@ -4,6 +4,13 @@ Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele ab
 
 Versão para PC (Python + ADB): projeto `CleitinAI`.
 
+## Novidades da v1.0
+
+- FreeLLMAPI no notebook como primeiro cérebro da fila (junta a cota grátis de vários provedores); sem o notebook, usa os outros.
+- "toca minha playlist X": vai em Sua Biblioteca no Spotify, acha a playlist e dá play.
+- Responde mais rápido ao nome (acorda pelo resultado parcial do reconhecedor).
+- A versão aparece no topo do app.
+
 ## Novidades da v0.9
 
 - Modo Jarvis: voz masculina do celular, mais grave, e respostas formais ("Pois não, senhor"); escolha a voz nas Configurações.

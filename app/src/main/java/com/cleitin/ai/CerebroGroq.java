@@ -8,19 +8,41 @@ import java.util.Map;
 
 /** Cérebro gratuito e rápido: Groq (API compatível com a da OpenAI), na cota grátis, sem cartão. */
 public class CerebroGroq extends Cerebro {
-    private static final String URL = "https://api.groq.com/openai/v1/chat/completions";
+    private static final String URL_GROQ = "https://api.groq.com/openai/v1/chat/completions";
 
-    private final String chave;
-    private final String modelo;
-    private static volatile boolean aceitaEsforco = true; // "reasoning_effort": "low" (pensar pouco)
+    private final String url, chave, modelo, rotulo;
+    private final boolean servidorDeCasa;
+    private boolean aceitaEsforco; // "reasoning_effort": "low" (pensar pouco), só no Groq
 
     public CerebroGroq(String chave, String modelo) {
+        this(URL_GROQ, chave, modelo, "Groq grátis", false);
+    }
+
+    /** Qualquer servidor compatível com a OpenAI (ex.: FreeLLMAPI rodando no notebook). */
+    public CerebroGroq(String url, String chave, String modelo, String rotulo, boolean servidorDeCasa) {
+        this.url = url;
         this.chave = chave;
         this.modelo = modelo;
+        this.rotulo = rotulo;
+        this.servidorDeCasa = servidorDeCasa;
+        this.aceitaEsforco = !servidorDeCasa;
+    }
+
+    /** "192.168.0.10" -> "http://192.168.0.10:3001/v1/chat/completions" */
+    static String endereco(String digitado) {
+        String u = digitado.trim().replaceAll("/+$", "");
+        if (!u.matches("(?i)^https?://.*")) u = "http://" + u;
+        if (!u.matches("(?i)^https?://[^/]+:\\d+.*") && !u.matches("(?i)^https://.*")) {
+            int barra = u.indexOf('/', u.indexOf("//") + 2);
+            u = barra < 0 ? u + ":3001" : u.substring(0, barra) + ":3001" + u.substring(barra);
+        }
+        if (u.endsWith("/chat/completions")) return u;
+        if (!u.endsWith("/v1")) u = u + "/v1";
+        return u + "/chat/completions";
     }
 
     @Override
-    public String nome() { return "Groq grátis (" + modelo + ")"; }
+    public String nome() { return rotulo + " (" + modelo + ")"; }
 
     @Override
     public String perguntar(String sistema, String mensagem) throws Exception {
@@ -28,16 +50,21 @@ public class CerebroGroq extends Cerebro {
         cab.put("Authorization", "Bearer " + chave);
         String resposta;
         try {
-            resposta = postJson(URL, corpo(sistema, mensagem, aceitaEsforco).toString(), cab, 60000);
+            resposta = postJson(url, corpo(sistema, mensagem, aceitaEsforco).toString(), cab,
+                    servidorDeCasa ? 90000 : 60000, servidorDeCasa ? 2500 : 15000);
+        } catch (java.net.ConnectException | java.net.SocketTimeoutException | java.net.NoRouteToHostException
+                 | java.net.UnknownHostException semRede) {
+            if (servidorDeCasa) throw new Exception("não achei o " + rotulo + " (o notebook está ligado e no mesmo Wi-Fi?) [pausa=120]");
+            throw semRede;
         } catch (Exception e) {
             String m = String.valueOf(e.getMessage());
             if (aceitaEsforco && m.contains("HTTP 400") && m.contains("reasoning")) {
                 aceitaEsforco = false;
-                resposta = postJson(URL, corpo(sistema, mensagem, false).toString(), cab, 60000);
+                resposta = postJson(url, corpo(sistema, mensagem, false).toString(), cab, 60000);
             } else if (m.contains("HTTP 429")) {
-                throw new Exception("o Groq recebeu pedidos demais agora [pausa=60]");
+                throw new Exception("o " + rotulo + " recebeu pedidos demais agora [pausa=60]");
             } else if (m.contains("HTTP 401") || m.contains("HTTP 403")) {
-                throw new Exception("a chave do Groq foi recusada; confira nas Configurações");
+                throw new Exception("a chave do " + rotulo + " foi recusada; confira nas Configurações");
             } else {
                 throw e;
             }
@@ -50,7 +77,7 @@ public class CerebroGroq extends Cerebro {
             tokensSaida += uso.optInt("completion_tokens", 0);
         }
         JSONArray escolhas = json.optJSONArray("choices");
-        if (escolhas == null || escolhas.length() == 0) throw new Exception("o Groq não respondeu");
+        if (escolhas == null || escolhas.length() == 0) throw new Exception("o " + rotulo + " não respondeu");
         JSONObject msg = escolhas.getJSONObject(0).optJSONObject("message");
         return msg == null ? "" : msg.optString("content", "");
     }
@@ -69,5 +96,5 @@ public class CerebroGroq extends Cerebro {
     }
 
     @Override
-    protected String custoEstimado() { return "custo: grátis (cota gratuita do Groq)"; }
+    protected String custoEstimado() { return "custo: grátis (" + rotulo + ")"; }
 }

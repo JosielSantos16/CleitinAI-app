@@ -132,7 +132,9 @@ public class MainActivity extends Activity {
         titulo.setTextColor(Tema.TEXTO);
         nomes.addView(titulo);
         TextView sub = new TextView(this);
-        sub.setText("Seu assistente no celular");
+        String versao = "";
+        try { versao = " · v" + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignorado) { }
+        sub.setText("Seu assistente no celular" + versao);
         sub.setTextSize(13);
         sub.setTextColor(Tema.TEXTO_2);
         nomes.addView(sub);
