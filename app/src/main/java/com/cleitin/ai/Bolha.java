@@ -76,7 +76,8 @@ public class Bolha {
 
     /** Segurança: se algo travar, devolve o microfone ao vigia (checa a cada 2 minutos / 30 s). */
     private void garantir() {
-        if (aoFicarOcioso != null && !ouvindo && agente == null) {
+        if (atento && atentoExpirou()) encerrarAtento(null);
+        if (aoFicarOcioso != null && !ouvindo && agente == null && !atento) {
             Runnable r = aoFicarOcioso;
             aoFicarOcioso = null;
             r.run();
@@ -94,6 +95,10 @@ public class Bolha {
         ui.postDelayed(garantirRetorno, 120000);
         if (ouvindo || agente != null) return;
         conversando = true;
+        atento = true; // fica atento aos próximos pedidos até "encerrar Cleitin"
+        confirmado = false;
+        ignorados = 0;
+        ultimoPedido = System.currentTimeMillis();
         if (ttsPronto) tts.stop();
         bipar = true; // chamado pelo nome: um bip avisa que já pode falar o pedido
         ouvir();
@@ -103,7 +108,7 @@ public class Bolha {
     /** Se não está ouvindo, conversando nem rodando o agente, devolve o microfone ao vigia. */
     private void verificarOcioso() {
         if (aoFicarOcioso == null) return;
-        if (ouvindo || conversando || agente != null || pendente != null) return;
+        if (ouvindo || conversando || atento || agente != null || pendente != null) return;
         if (ttsPronto && tts.isSpeaking()) return; // espera terminar de falar
         Runnable r = aoFicarOcioso;
         aoFicarOcioso = null;
@@ -129,7 +134,7 @@ public class Bolha {
         this.config = new Config(servico);
         tts = new TextToSpeech(servico, st -> {
             if (st == TextToSpeech.SUCCESS) {
-                tts.setLanguage(new Locale("pt", "BR"));
+                Voz.aplicar(tts, config);
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String id) { }
                     @Override public void onDone(String id) { ui.post(Bolha.this::continuarConversa); }
@@ -147,7 +152,7 @@ public class Bolha {
             return;
         }
         ouvirDepoisDeFalar = false;
-        if (conversando && agente == null && !ouvindo) ui.postDelayed(this::ouvir, 350);
+        if ((conversando || atento) && agente == null && !ouvindo) ui.postDelayed(this::ouvir, 350);
         else verificarOcioso();
     }
 
@@ -322,6 +327,7 @@ public class Bolha {
         if (agente != null) agente.parar();
         if (ouvindo && reconhecedor != null) { reconhecedor.cancel(); pararDeOuvir(); }
         conversando = false;
+        atento = false;
         config.bolha(false);
         esconder();
         android.widget.Toast.makeText(servico, "Bolinha escondida. Para voltar: abra o Cleitin e toque em \"Bolinha\""
@@ -492,6 +498,7 @@ public class Bolha {
         }
         if (ouvindo) {
             conversando = false;
+            atento = false;
             if (reconhecedor != null) reconhecedor.cancel();
             pararDeOuvir();
             dizer("Ok, parei de ouvir.", false);
@@ -565,6 +572,14 @@ public class Bolha {
                 verificarOcioso();
                 return;
             }
+            if (atento) {
+                if (atentoExpirou()) { encerrarAtento("Vou ficar quieto agora. É só chamar, " + Voz.tratamento(config) + "."); return; }
+                if (!confirmado && ++ignorados >= 2) { encerrarAtento(null); return; } // acordou por engano
+                errosSeguidos = silencio ? 0 : errosSeguidos + 1;
+                if (errosSeguidos > 4) { encerrarAtento("Estou com problema no microfone (" + erro + ")."); return; }
+                ui.postDelayed(Bolha.this::ouvirSeAtento, silencio ? 250 : 1200); // silêncio: continua ouvindo
+                return;
+            }
             if (silencio && conversando) {
                 conversando = false;
                 dizer(aoFicarOcioso != null ? "Fim da conversa. Diga \"Cleitin\" quando precisar."
@@ -599,14 +614,66 @@ public class Bolha {
                 ui.postDelayed(Bolha.this::verificarOcioso, 1500);
                 return;
             }
+            errosSeguidos = 0;
+            String norm = Regras.normalizar(falado);
+            if (atento) {
+                if (Atento.encerrarCleitin(norm)) {
+                    encerrarAtento("Até logo, " + Voz.tratamento(config) + ". É só chamar.");
+                    return;
+                }
+                boolean chamou = Atento.CHAMOU.matcher(norm).find();
+                if (!chamou && musicaTocando()) { ignorar(falado); return; } // letra da música não é pedido
+                if (DESPEDIDA.matcher(norm).matches()) {
+                    dizer("Às ordens, " + Voz.tratamento(config) + ".", false);
+                    ui.postDelayed(Bolha.this::ouvirSeAtento, 600);
+                    return;
+                }
+                processar(falado, !chamou);
+                return;
+            }
             if (DESPEDIDA.matcher(Regras.normalizar(falado)).matches()) {
                 conversando = false;
-                dizer("Por nada, chefe!", true);
+                dizer("Às ordens, " + Voz.tratamento(config) + ".", true);
                 ui.postDelayed(Bolha.this::verificarOcioso, 1500);
                 return;
             }
             processar(falado);
         }
+    }
+
+    // ================================================================ modo atento
+    private boolean atento = false, confirmado = false;
+    private int ignorados = 0, errosSeguidos = 0;
+    private long ultimoPedido = 0;
+
+    private boolean musicaTocando() {
+        android.media.AudioManager am = (android.media.AudioManager) servico.getSystemService(android.content.Context.AUDIO_SERVICE);
+        return am != null && am.isMusicActive();
+    }
+
+    private boolean atentoExpirou() {
+        int min = config.minutosAtento();
+        android.os.PowerManager pm = (android.os.PowerManager) servico.getSystemService(android.content.Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) return true; // tela apagou
+        return min > 0 && System.currentTimeMillis() - ultimoPedido > min * 60_000L;
+    }
+
+    private void ouvirSeAtento() {
+        if (atento && !ouvindo && agente == null && pendente == null && !digitando) ouvir();
+    }
+
+    /** Ouviu algo que não era para ele: mostra discretamente e continua atento. */
+    private void ignorar(String falado) {
+        mostrarBalao("(não era comigo: “" + falado + "”)", 2500);
+        if (!confirmado && ++ignorados >= 2) { encerrarAtento(null); return; }
+        ui.postDelayed(this::ouvirSeAtento, 300);
+    }
+
+    private void encerrarAtento(String despedida) {
+        atento = false;
+        conversando = false;
+        if (despedida != null) dizer(despedida, true);
+        ui.postDelayed(this::verificarOcioso, despedida != null ? 1500 : 200);
     }
 
     private void pararDeOuvir() {
@@ -615,7 +682,10 @@ public class Bolha {
     }
 
     // ================================================================ comando
-    private void processar(String comando) {
+    private void processar(String comando) { processar(comando, false); }
+
+    /** @param filtrar modo atento sem dizer o nome: se não parecer um pedido, ignora (era conversa com outra pessoa). */
+    private void processar(String comando, boolean filtrar) {
         String resposta;
         Regras regras = new Regras(servico, null);
         try {
@@ -623,11 +693,18 @@ public class Bolha {
         } catch (Exception e) {
             resposta = "Deu um erro: " + e.getMessage();
         }
+        if (resposta == null && filtrar && !Atento.pareceComando(Regras.normalizar(Regras.corrigirVoz(comando)))) {
+            ignorar(comando);
+            return;
+        }
+        confirmado = true;
+        ignorados = 0;
+        ultimoPedido = System.currentTimeMillis();
         if (regras.acaoPendente != null) {
             perguntar("“" + comando + "”\n" + resposta, regras.acaoPendente);
             return;
         }
-        if (regras.abriuAlgo) conversando = false; // abriu um app: não fica ouvindo por cima dele
+        if (regras.abriuAlgo) conversando = false; // abriu um app: fora do modo atento, não fica ouvindo por cima dele
         if (resposta != null) {
             responder("“" + comando + "”\n" + resposta);
             return;
@@ -698,7 +775,7 @@ public class Bolha {
 
     /** Resposta a um comando: fala e, no modo conversa, volta a ouvir quando terminar de falar. */
     private void responder(String texto) {
-        ouvirDepoisDeFalar = conversando;
+        ouvirDepoisDeFalar = conversando || atento;
         boolean vaiFalar = ttsPronto && config.falar();
         dizer(texto, true);
         if (!vaiFalar) ui.postDelayed(this::continuarConversa, 1500);
@@ -711,6 +788,7 @@ public class Bolha {
             String fala = texto.contains("\n") ? texto.substring(texto.indexOf('\n') + 1) : texto;
             fala = fala.replaceAll("[•“”\"→🤖📝💡📅]", " ");
             if (fala.length() > 300) fala = fala.substring(0, 300);
+            Voz.aplicar(tts, config);
             tts.speak(fala, TextToSpeech.QUEUE_FLUSH, null, "bolha");
         }
     }

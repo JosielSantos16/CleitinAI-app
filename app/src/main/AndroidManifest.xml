@@ -9,6 +9,9 @@
     <!-- Ouvir pela bolinha, sem abrir a tela do app -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <!-- achar os livros em PDF no celular ("abra o livro de gramática...") -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- "fecha o WhatsApp": encerrar apps em segundo plano -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- Palavra de ativação: serviço em primeiro plano usando o microfone -->
@@ -30,6 +33,8 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <package android:name="com.adobe.reader" />
+        <package android:name="com.spotify.music" />
     </queries>
 
     <application
@@ -88,5 +93,10 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/cleitin_acessibilidade" />
         </service>
+        <provider
+            android:name=".ArquivoProvider"
+            android:authorities="${applicationId}.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

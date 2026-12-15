@@ -57,11 +57,11 @@ public class MainActivity extends Activity {
         montarTela();
         tts = new TextToSpeech(this, st -> {
             if (st == TextToSpeech.SUCCESS) {
-                tts.setLanguage(new Locale("pt", "BR"));
+                Voz.aplicar(tts, config);
                 ttsPronto = true;
             }
         });
-        adicionar("cleitin", "Pois não, chefe? Fale, digite ou toque numa ideia:");
+        adicionar("cleitin", "Pois não, " + Voz.tratamento(config) + "? Fale, digite ou toque numa ideia:");
         mostrarSugestoes();
         tratarIntent(getIntent());
     }
@@ -383,7 +383,7 @@ public class MainActivity extends Activity {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fala, chefe");
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Pois não, " + Voz.tratamento(config) + "?");
         try {
             startActivityForResult(i, REQ_VOZ);
         } catch (ActivityNotFoundException e) {
@@ -404,6 +404,7 @@ public class MainActivity extends Activity {
         if (ttsPronto && config.falar()) {
             String limpo = texto.replaceAll("[•\"→💭]", " ");
             if (limpo.length() > 300) limpo = limpo.substring(0, 300);
+            Voz.aplicar(tts, config); // pega a voz escolhida nas Configurações
             tts.speak(limpo, TextToSpeech.QUEUE_FLUSH, null, "cleitin");
         }
     }

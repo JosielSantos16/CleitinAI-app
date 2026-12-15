@@ -139,6 +139,9 @@ public class Regras {
         if ((r = chamadaWhatsapp()) != null) return r;
         if ((r = ligacao()) != null) return r;
         if ((r = youtube()) != null) return r;
+        if ((r = livro()) != null) return r;
+        if ((r = tela()) != null) return r;
+        if ((r = spotifyEspecial()) != null) return r;
         if ((r = spotify()) != null) return r;
         if ((r = maps()) != null) return r;
         if ((r = google()) != null) return r;
@@ -782,6 +785,163 @@ public class Regras {
     private static final Pattern SPOTIFY = p("^(toca|toque|tocar|coloca|coloque|colocar|poe|por|bota|bote|botar|play|escutar|ouvir) "
             + "((a|o|as|os|uma|um) )?((musica|musicas|playlist|album|som) )?((de|do|da|dos|das) )?(?<q>.+?)(?<sp> no spotify)?$");
 
+    // ================================================================ Spotify: continuar e minhas playlists
+    private static final Pattern RETOMAR = p("^(toca|toque|tocar|coloca|coloque|continua|continue|continuar|volta|volte|"
+            + "retoma|retome|bota|bote|poe|voltar)( a tocar)?( (a|o|as|os|minha|meu|minhas|meus|aquela|aquele))? ?"
+            + "(playlist|musica|musicas|som|album|spotify|lista)?( (que|q) (eu )?(estava|tava|to|estou|tive) (ouvindo|escutando)"
+            + "| de onde (eu )?parei| onde (eu )?parei| que parei| de antes| anterior)( no spotify)?$");
+    private static final Pattern MINHA_PLAYLIST = p("^(toca|toque|tocar|coloca|coloque|poe|bota|bote|escutar|ouvir|abre|abra)"
+            + "( (a|o))?( minha)? playlist (?<q>.+?)( (do|desde o) (comeco|inicio))?( no spotify)?$");
+
+    private String spotifyEspecial() {
+        if (RETOMAR.matcher(texto).matches()) return retomarSpotify();
+        Matcher m = MINHA_PLAYLIST.matcher(texto);
+        if (!m.matches() || !instalado("com.spotify.music")) return null;
+        String q = trecho(m, "q");
+        if (q.isEmpty()) return null;
+        // "foco playlist": o Spotify procura primeiro nas suas playlists e começa a tocar do início
+        Intent i = new Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH")
+                .putExtra(android.app.SearchManager.QUERY, q)
+                .putExtra("android.intent.extra.focus", "vnd.android.cursor.item/playlist")
+                .putExtra("android.intent.extra.playlist", q)
+                .setPackage("com.spotify.music");
+        if (abrir(i)) return "Tocando a playlist \"" + q + "\" no Spotify.";
+        return null;
+    }
+
+    /** Continua de onde parou: o botão "play" vai para o último app de música (o Spotify lembra a playlist e a música). */
+    private String retomarSpotify() {
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        Runnable play = () -> {
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
+        };
+        Intent abrirSpotify = ctx.getPackageManager().getLaunchIntentForPackage("com.spotify.music");
+        if (abrirSpotify != null) {
+            abrir(abrirSpotify); // com o Spotify aberto, o "play" vai certo para ele
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(play, 2500);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (!am.isMusicActive()) play.run(); // segunda tentativa, se o Spotify demorou a abrir
+            }, 5000);
+        } else {
+            play.run();
+        }
+        return "Continuando de onde você parou.";
+    }
+
+    // ================================================================ livros em PDF (Acrobat)
+    private static final Pattern LIVRO = p("^(abre|abra|abrir|abri|mostra|mostre)( (o|no|a|na))? "
+            + "((acrobat|adobe( acrobat)?( reader)?|leitor de pdf)( (e|com))?( (o|no|a|na))? )?"
+            + "(livro|pdf|arquivo|apostila|documento)( (de|do|da|dos|das|chamado|sobre))? (?<livro>.+?)"
+            + "( (no|na|em|pelo|pela|ate o|ate a) (?<tipo>capitulo|parte|secao|topico|assunto|pagina|unidade)"
+            + "( (que fala|que trata|que explica|onde fala|que ensina|sobre)( (de|do|da|dos|das|sobre))?| (de|do|da|dos|das|sobre))? "
+            + "(?<cap>.+))?$");
+
+    private String livro() {
+        Matcher m = LIVRO.matcher(texto);
+        if (!m.matches()) return null;
+        String livro = trecho(m, "livro");
+        String cap = m.group("cap") == null ? "" : trecho(m, "cap");
+        String tipo = m.group("tipo") == null ? "" : m.group("tipo");
+        int pagina = -1;
+        if (!cap.isEmpty() && (tipo.equals("pagina") || tipo.equals("capitulo") || tipo.equals("unidade"))) {
+            Integer n = numero(cap);
+            if (n != null) {
+                if (tipo.equals("pagina")) { pagina = n; cap = ""; }
+                else cap = String.valueOf(n);
+            }
+        }
+        if (!Livros.temAcessoAosArquivos()) {
+            Livros.pedirAcessoAosArquivos(ctx);
+            return "Para achar seus livros, preciso de acesso aos arquivos. Ative \"Permitir acesso a todos os arquivos\" "
+                    + "para o CleitinAI na tela que abri e peça de novo.";
+        }
+        final String c = cap;
+        final int pg = pagina;
+        android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> Livros.abrir(ctx, livro, c, pg, txt -> ui.post(() ->
+                android.widget.Toast.makeText(ctx, "Cleitin: " + txt, android.widget.Toast.LENGTH_LONG).show())),
+                "cleitin-livro").start();
+        abriuAlgo = true;
+        return "Procurando o livro \"" + livro + "\"" + (c.isEmpty() ? "" : ", capítulo de " + c) + "…";
+    }
+
+    // ================================================================ tela atual (sem IA)
+    private static final String LETRAS = "(?<letra>[a-z]|a|be|ce|de|e|efe|ge|aga|i|jota|ca|ka|ele|eme|ene|o|pe|que|quê|erre|"
+            + "esse|te|u|ve|dabliu|xis|ipsilon|ze)";
+    private static final Pattern IR_LETRA = p("^(vai|va|ir|desce|desca|descer|sobe|suba|rola|role|rolar|procura|procure|"
+            + "acha|ache|me leva|leva|pula|pule|passa)( (ate|pra|para|pras|pros|nas|nos|na|no|as|os|a|o|em))*"
+            + "( (musicas|musica|itens|item|nomes|contatos|videos|arquivos|livros|coisas))?"
+            + "( (que comecam|que comeca|comecando|comecadas|com|da|de|na|pela|em))*( (a )?letra)? " + LETRAS + "$");
+    private static final Pattern IR_NOME = p("^(desce|desca|descer|sobe|suba|rola|role|rolar|vai|va)( a lista| a tela)? ate "
+            + "((a|o) )?((musica|video|contato|item|parte) )?(?<nome>.+?)$");
+    private static final Pattern ACHAR_NA_TELA = p("^(procura|procure|acha|ache|encontra|encontre)( (a|o))? (?<nome>.+?) "
+            + "(na|nessa|nesta|da) (tela|lista|playlist|pagina)$");
+    private static final Pattern TOPO = p("^(vai|volta|volte|sobe|suba|rola|role)( (pro|para o|ao|pra|ate o))? "
+            + "(topo|comeco da (lista|tela|playlist|pagina)|inicio da (lista|tela|playlist|pagina))$");
+    private static final Pattern FIM = p("^(vai|desce|desca|rola|role)( (pro|para o|ao|pra|ate o))? (fim|final)"
+            + "( da (lista|tela|playlist|pagina))?$");
+    private static final Pattern DESCER = p("^(desce|desca|descer|rola|role|rolar)( (a tela|a lista|um pouco|mais))?"
+            + "( (pra|para) baixo)?$");
+    private static final Pattern SUBIR = p("^((sobe|suba|subir)( (a tela|a lista|um pouco|mais))?|(rola|role|rolar) (pra|para) cima)$");
+
+    private static final Map<String, String> NOME_LETRA = new HashMap<>();
+    static {
+        String[][] l = {{"be", "b"}, {"ce", "c"}, {"de", "d"}, {"efe", "f"}, {"ge", "g"}, {"aga", "h"}, {"jota", "j"},
+                {"ca", "k"}, {"ka", "k"}, {"ele", "l"}, {"eme", "m"}, {"ene", "n"}, {"pe", "p"}, {"que", "q"},
+                {"erre", "r"}, {"esse", "s"}, {"te", "t"}, {"ve", "v"}, {"dabliu", "w"}, {"xis", "x"}, {"ipsilon", "y"},
+                {"ze", "z"}};
+        for (String[] x : l) NOME_LETRA.put(x[0], x[1]);
+    }
+
+    private String tela() {
+        CleitinService s = CleitinService.get();
+        Matcher m;
+        if (DESCER.matcher(texto).matches() || SUBIR.matcher(texto).matches()) {
+            if (s == null) return "Para rolar a tela preciso da acessibilidade ativa.";
+            boolean baixo = DESCER.matcher(texto).matches();
+            return s.rolar(baixo ? "baixo" : "cima") ? (baixo ? "Desci." : "Subi.") : "Não consegui rolar esta tela.";
+        }
+        if (TOPO.matcher(texto).matches() || FIM.matcher(texto).matches()) {
+            if (s == null) return "Para rolar a tela preciso da acessibilidade ativa.";
+            boolean topo = TOPO.matcher(texto).matches();
+            emSegundoPlano(() -> s.rolarTudo(topo ? "cima" : "baixo") ? (topo ? "Cheguei ao topo." : "Cheguei ao fim.")
+                    : "Não achei uma lista para rolar.");
+            return topo ? "Indo para o topo…" : "Indo para o fim…";
+        }
+        String letra = null, nome = null;
+        if ((m = IR_LETRA.matcher(texto)).matches()) {
+            letra = m.group("letra");
+            letra = NOME_LETRA.getOrDefault(letra, letra.substring(0, 1));
+        } else if ((m = IR_NOME.matcher(texto)).matches()) {
+            nome = trecho(m, "nome");
+        } else if ((m = ACHAR_NA_TELA.matcher(texto)).matches()) {
+            nome = trecho(m, "nome");
+        } else {
+            return null;
+        }
+        if (s == null) return "Para mexer na tela preciso da acessibilidade ativa.";
+        final String l = letra, n = nome == null ? null : normalizar(nome);
+        if (l != null) {
+            emSegundoPlano(() -> s.rolarAte(t -> t.startsWith(l), "na letra " + l.toUpperCase()));
+            return "Procurando os itens com a letra " + l.toUpperCase() + "…";
+        }
+        final String nomeDito = nome;
+        emSegundoPlano(() -> s.rolarAte(t -> t.contains(n), "em \"" + nomeDito + "\""));
+        return "Procurando \"" + nome + "\" na lista…";
+    }
+
+    /** Roda uma tarefa demorada de tela e mostra o resultado num aviso. */
+    private void emSegundoPlano(java.util.concurrent.Callable<String> tarefa) {
+        new Thread(() -> {
+            String r;
+            try { r = tarefa.call(); } catch (Exception e) { r = "Deu erro: " + e.getMessage(); }
+            String fr = r;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(ctx, "Cleitin: " + fr, android.widget.Toast.LENGTH_LONG).show());
+        }, "cleitin-tela").start();
+    }
+
     private String spotify() {
         Matcher m = SPOTIFY.matcher(texto);
         if (!m.matches()) return null;
@@ -987,6 +1147,9 @@ public class Regras {
     // ================================================================ fechar apps
     private static final Pattern FECHAR = p("^(fecha|fechar|feche|fecho|encerra|encerrar|encerre|mata|matar|mate|finaliza|"
             + "finalizar|finalize|sai|sair|saia|sai fora|some com|sumir com|tira)( (do|da|dos|das|o|a|os|as))? (?<alvo>.+)$");
+    private static final Pattern ATUAL = p("^((a|essa|esta) )?tela( atual| aberta)?$|^isso( ai| aqui)?$|^aqui$|"
+            + "^(esse|este|o) (app|aplicativo)( atual| aberto)?$|^(app|aplicativo) (atual|aberto)$|^(o )?que (esta|ta) aberto$|"
+            + "^(essa|esta) (pagina|janela)$");
     private static final Pattern TUDO = p("^(tudo|todos|todas|todos os (apps|aplicativos)|os (apps|aplicativos)( abertos)?|"
             + "apps abertos|aplicativos abertos|todos os abertos|tudo que (esta|ta) aberto)$");
 
@@ -995,6 +1158,17 @@ public class Regras {
         if (!m.matches()) return null;
         String alvo = semPossessivo(m.group("alvo")).replaceFirst("^(app|aplicativo) ", "");
         CleitinService s = CleitinService.get();
+        if (ATUAL.matcher(alvo).matches()) {
+            if (s == null) return "Para fechar o app da tela preciso da acessibilidade ativa.";
+            String pacote = s.pacoteAtual();
+            if (pacote.isEmpty() || pacote.equals(ctx.getPackageName()) || pacote.contains("launcher")
+                    || pacote.equals("com.android.systemui")) return "Não tem nenhum app aberto na tela agora.";
+            s.inicio();
+            SystemClock.sleep(500);
+            android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            try { am.killBackgroundProcesses(pacote); } catch (Exception ignorado) { }
+            return "Fechei o app que estava na tela.";
+        }
         if (TUDO.matcher(alvo).matches()) {
             if (s == null) return "Para fechar tudo preciso da acessibilidade ativa.";
             return s.fecharTudo() ? "Fechei todos os apps." : "Abri os recentes, mas não achei o botão \"Fechar tudo\".";

@@ -24,7 +24,13 @@ public class ConfigActivity extends Activity {
     private RadioGroup grupo;
     private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini, modeloGeminiRapido,
             chaveGroq, modeloGroq;
-    private CheckBox falar, conversa, vigia, confirmar;
+    private CheckBox falar, conversa, vigia, confirmar, jarvis;
+    private Button botaoVoz;
+    private EditText minutosAtento;
+    private String vozEscolhida = "";
+    private android.speech.tts.TextToSpeech ttsTeste;
+    private boolean ttsPronto = false;
+    private final Handler ui = new Handler(Looper.getMainLooper());
     private EditText palavras;
     private TextView ouvido;
     private TextView resultadoTeste;
@@ -127,6 +133,37 @@ public class ConfigActivity extends Activity {
                 : "A palavra de ativação está desligada."));
         l.addView(verOuvido, Tema.margem(this));
 
+        titulo(l, "Voz e modo atento");
+        texto(l, "A voz do Jarvis do filme é de um ator e não pode ser copiada. O modo Jarvis usa a voz masculina "
+                + "do seu celular, mais grave, e fala de um jeito formal (\"Pois não, senhor\"). Se não gostar, "
+                + "escolha outra voz na lista. Para ter mais vozes: Configurações do Android > Gerenciamento geral > "
+                + "Saída de texto para voz > Mecanismo preferido > Speech Services do Google > Instalar dados de voz > Português (Brasil).");
+        jarvis = new CheckBox(this);
+        jarvis.setText("Modo Jarvis (voz grave e formal)");
+        jarvis.setTextColor(Color.WHITE);
+        jarvis.setChecked(config.jarvis());
+        l.addView(jarvis);
+        vozEscolhida = config.voz();
+        botaoVoz = new Button(this);
+        Tema.estilo(botaoVoz, false);
+        botaoVoz.setOnClickListener(v -> escolherVoz());
+        l.addView(botaoVoz, Tema.margem(this));
+        Button testarVoz = new Button(this);
+        testarVoz.setText("▶  Testar a voz");
+        Tema.estilo(testarVoz, false);
+        testarVoz.setOnClickListener(v -> testarVoz());
+        l.addView(testarVoz, Tema.margem(this));
+        texto(l, "Depois que você chama \"Cleitin\", ele fica atento e continua ouvindo os próximos pedidos, até você "
+                + "dizer \"encerrar Cleitin\" (ou \"tchau Cleitin\"). Conversa que não for um pedido para ele é ignorada. "
+                + "Por segurança e bateria, ele também para depois de alguns minutos sem nenhum pedido (0 = nunca).");
+        minutosAtento = campo(l, "Minutos atento sem pedidos (padrão 15)", String.valueOf(config.minutosAtento()), false);
+        minutosAtento.setInputType(InputType.TYPE_CLASS_NUMBER);
+        ttsTeste = new android.speech.tts.TextToSpeech(this, st -> {
+            ttsPronto = st == android.speech.tts.TextToSpeech.SUCCESS;
+            ui.post(this::atualizarBotaoVoz);
+        });
+        atualizarBotaoVoz();
+
         titulo(l, "Outros");
         falar = new CheckBox(this);
         falar.setText("Falar as respostas em voz alta");
@@ -192,7 +229,62 @@ public class ConfigActivity extends Activity {
         config.salvarGroq(chaveGroq.getText().toString(), modeloGroq.getText().toString());
         config.palavrasAtivacao(palavras.getText().toString());
         config.vigia(vigia.isChecked());
+        config.jarvis(jarvis.isChecked());
+        config.voz(vozEscolhida);
+        try { config.minutosAtento(Math.max(0, Integer.parseInt(minutosAtento.getText().toString().trim()))); }
+        catch (NumberFormatException ignorado) { }
         aplicarVigia(this, config);
+    }
+
+    private java.util.List<android.speech.tts.Voice> vozes() {
+        return ttsPronto ? Voz.vozesPt(ttsTeste) : new java.util.ArrayList<>();
+    }
+
+    private void atualizarBotaoVoz() {
+        if (botaoVoz == null) return;
+        String nome = "automática";
+        java.util.List<android.speech.tts.Voice> vs = vozes();
+        for (int i = 0; i < vs.size(); i++) if (vs.get(i).getName().equals(vozEscolhida)) nome = Voz.rotulo(vs.get(i), i);
+        botaoVoz.setText("🔊  Voz: " + nome);
+    }
+
+    private void escolherVoz() {
+        java.util.List<android.speech.tts.Voice> vs = vozes();
+        if (vs.isEmpty()) {
+            Toast.makeText(this, "Não achei vozes em português no celular.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] nomes = new String[vs.size() + 1];
+        nomes[0] = "Automática (masculina no modo Jarvis)";
+        for (int i = 0; i < vs.size(); i++) nomes[i + 1] = Voz.rotulo(vs.get(i), i);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Escolha a voz")
+                .setItems(nomes, (d, qual) -> {
+                    vozEscolhida = qual == 0 ? "" : vs.get(qual - 1).getName();
+                    atualizarBotaoVoz();
+                    testarVoz();
+                })
+                .show();
+    }
+
+    private void testarVoz() {
+        if (!ttsPronto) return;
+        Config temp = new Config(this);
+        boolean jv = temp.jarvis();
+        String vz = temp.voz();
+        temp.jarvis(jarvis.isChecked());
+        temp.voz(vozEscolhida);
+        Voz.aplicar(ttsTeste, temp);
+        temp.jarvis(jv);
+        temp.voz(vz);
+        ttsTeste.speak(jarvis.isChecked() ? "Às suas ordens, senhor. Todos os sistemas estão funcionando."
+                : "Oi, chefe! Eu sou o Cleitin.", android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "teste");
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (ttsTeste != null) ttsTeste.shutdown();
+        super.onDestroy();
     }
 
     private void testar() {

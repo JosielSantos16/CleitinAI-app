@@ -77,7 +77,7 @@ public class Config {
     public boolean bolha() { return prefs.getBoolean("bolha", true); }
 
     /** Palavra de ativação ("Cleitin"): serviço que fica ouvindo o nome, com a tela ligada. */
-    public boolean vigia() { return prefs.getBoolean("vigia", false); }
+    public boolean vigia() { return prefs.getBoolean("vigia", true); }
     public void vigia(boolean ligado) { prefs.edit().putBoolean("vigia", ligado).apply(); }
 
     public static final String PALAVRAS_PADRAO = "cleitin, cleiton, cleitinho, clayton, cleyton, kleiton, claiton, clinton";
@@ -89,6 +89,18 @@ public class Config {
     /** Modo conversa: depois de responder, a bolinha volta a ouvir sozinha. */
     public boolean conversa() { return prefs.getBoolean("conversa", true); }
     public void conversa(boolean ligado) { prefs.edit().putBoolean("conversa", ligado).apply(); }
+    /** Nome da voz do celular escolhida ("" = automática). */
+    public String voz() { return prefs.getString("voz", ""); }
+    public void voz(String nome) { prefs.edit().putString("voz", nome).apply(); }
+
+    /** Modo Jarvis: voz masculina mais grave e respostas formais ("senhor"). */
+    public boolean jarvis() { return prefs.getBoolean("jarvis", true); }
+    public void jarvis(boolean v) { prefs.edit().putBoolean("jarvis", v).apply(); }
+
+    /** Depois de chamado pelo nome, fica atento por quantos minutos sem nenhum pedido (0 = até mandar encerrar). */
+    public int minutosAtento() { return prefs.getInt("minutos_atento", 15); }
+    public void minutosAtento(int m) { prefs.edit().putInt("minutos_atento", m).apply(); }
+
     /** Perguntar "Ligar para Fulano?" antes de ligar no WhatsApp (evita ligar para a pessoa errada). */
     public boolean confirmarLigacao() { return prefs.getBoolean("confirmar_ligacao", true); }
     public void confirmarLigacao(boolean v) { prefs.edit().putBoolean("confirmar_ligacao", v).apply(); }

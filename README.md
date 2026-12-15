@@ -4,6 +4,16 @@ Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele ab
 
 Versão para PC (Python + ADB): projeto `CleitinAI`.
 
+## Novidades da v0.9
+
+- Modo Jarvis: voz masculina do celular, mais grave, e respostas formais ("Pois não, senhor"); escolha a voz nas Configurações.
+- "Cleitin" funciona com a bolinha ligada ou não (o vigia liga junto com a acessibilidade).
+- Modo atento: depois do nome, ele continua ouvindo os próximos pedidos até "encerrar Cleitin"; conversa que não é pedido é ignorada.
+- Escuta do nome com dois reconhecedores: acha o nome sozinho no começo da fala e ignora "deixei o leite na mesa".
+- "Abra o Acrobat o livro X no capítulo de Y": acha o PDF, acha o capítulo pelo sumário do PDF e abre no Acrobat.
+- Spotify: "toque a playlist que eu estava ouvindo" continua de onde parou; "toca minha playlist X" toca a sua playlist.
+- Sem IA: "vai pras músicas com a letra C", "desce até X", "vai pro topo/fim", "desce", "sobe", "fecha a tela atual".
+
 ## Novidades da v0.8
 
 - "encerra a chamada" (ou só "desliga" durante uma ligação): encerra ligação normal e do WhatsApp, pelo botão na tela ou pela notificação.

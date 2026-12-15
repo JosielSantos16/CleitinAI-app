@@ -3,6 +3,7 @@ name: Gerar APK
 on:
   push:
     branches: [main]
+    paths-ignore: ['ferramentas/**', '.github/workflows/teste-voz.yml', '*.md']
   workflow_dispatch:
 
 permissions:

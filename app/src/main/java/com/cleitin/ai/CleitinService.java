@@ -31,7 +31,15 @@ public class CleitinService extends AccessibilityService {
         super.onServiceConnected();
         instancia = this;
         bolha = new Bolha(this);
-        if (new Config(this).bolha()) bolha.mostrar();
+        Config config = new Config(this);
+        if (config.bolha()) bolha.mostrar();
+        // o "Cleitin" funciona com a bolinha ligada ou não: o vigia liga junto com a acessibilidade
+        if (config.vigia() && !VigiaService.rodando()
+                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try {
+                startForegroundService(new android.content.Intent(this, VigiaService.class));
+            } catch (Exception ignorado) { } // o Android pode bloquear; o app tenta de novo quando for aberto
+        }
     }
 
     @Override
@@ -241,6 +249,55 @@ public class CleitinService extends AccessibilityService {
         return campo.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
     }
 
+    /** Primeiro item da tela (fora o Cleitin) cujo texto ou descrição normalizado bate com `bate`. */
+    public AccessibilityNodeInfo acharNo(java.util.function.Predicate<String> bate) {
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        return raiz == null ? null : acharNo(raiz, bate, 0);
+    }
+
+    private AccessibilityNodeInfo acharNo(AccessibilityNodeInfo n, java.util.function.Predicate<String> bate, int prof) {
+        if (n == null || prof > 40) return null;
+        for (CharSequence cs : new CharSequence[]{n.getText(), n.getContentDescription()}) {
+            if (cs != null && bate.test(Regras.normalizar(cs.toString()).trim())) return n;
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo r = acharNo(n.getChild(i), bate, prof + 1);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    /** Toca no item (ou no primeiro "pai" dele que aceita toque; senão, toca no meio dele). */
+    public boolean clicar(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo c = n;
+        while (c != null && !c.isClickable()) c = c.getParent();
+        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        return tocarEm(r.centerX(), r.centerY());
+    }
+
+    /** O campo de texto da tela (o que tem foco, ou o primeiro editável). */
+    public AccessibilityNodeInfo campoDeTexto() {
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        if (raiz == null) return null;
+        AccessibilityNodeInfo f = raiz.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (f != null && f.isEditable()) return f;
+        return editavel(raiz, 0);
+    }
+
+    private AccessibilityNodeInfo editavel(AccessibilityNodeInfo n, int prof) {
+        if (n == null || prof > 40) return null;
+        if (n.isEditable()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo r = editavel(n.getChild(i), prof + 1);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    public boolean enviarTeclado() { return enter(); }
+
     /** "baixo" = ver mais itens abaixo; "cima" = voltar para cima. */
     public boolean rolar(String direcao) {
         boolean paraBaixo = !"cima".equals(direcao);
@@ -261,6 +318,60 @@ public class CleitinService extends AccessibilityService {
                 .addStroke(new GestureDescription.StrokeDescription(p, 0, 350))
                 .build();
         return dispatchGesture(g, null, null);
+    }
+
+    /**
+     * Rola a lista da tela até aparecer um item cujo texto principal bate com `bate` (texto já normalizado).
+     * Procura para baixo; se chegar ao fim sem achar, procura para cima. Chame fora da thread principal.
+     */
+    public String rolarAte(java.util.function.Predicate<String> bate, String descricao) {
+        for (int volta = 0; volta < 2; volta++) {
+            int acao = volta == 0 ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+            for (int i = 0; i < 80; i++) {
+                AccessibilityNodeInfo raiz = getRootInActiveWindow();
+                if (raiz == null) { android.os.SystemClock.sleep(300); continue; }
+                AccessibilityNodeInfo lista = maiorRolavel(raiz, null, 0);
+                if (lista == null) return "Não achei uma lista para rolar nesta tela.";
+                for (int c = 0; c < lista.getChildCount(); c++) {
+                    AccessibilityNodeInfo item = lista.getChild(c);
+                    String t = primeiroTexto(item, 0);
+                    if (t != null && bate.test(Regras.normalizar(t).replaceFirst("^[^a-z0-9]+", ""))) {
+                        if (volta == 0 && c > lista.getChildCount() - 3) lista.performAction(acao); // traz para o meio
+                        return "Cheguei " + descricao + ": \"" + t + "\".";
+                    }
+                }
+                if (!lista.performAction(acao)) break; // fim da lista
+                android.os.SystemClock.sleep(450);
+            }
+        }
+        return "Rolei a lista toda e não achei " + descricao + ".";
+    }
+
+    /** Vai até o começo ("cima") ou o fim ("baixo") da lista. */
+    public boolean rolarTudo(String direcao) {
+        int acao = "cima".equals(direcao) ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+        boolean mexeu = false;
+        for (int i = 0; i < 120; i++) {
+            AccessibilityNodeInfo raiz = getRootInActiveWindow();
+            AccessibilityNodeInfo lista = raiz == null ? null : maiorRolavel(raiz, null, 0);
+            if (lista == null || !lista.performAction(acao)) break;
+            mexeu = true;
+            android.os.SystemClock.sleep(250);
+        }
+        return mexeu;
+    }
+
+    /** O primeiro texto de um item da lista (numa linha de música, é o nome da música). */
+    private static String primeiroTexto(AccessibilityNodeInfo n, int prof) {
+        if (n == null || prof > 12) return null;
+        CharSequence t = n.getText();
+        if (t != null && t.toString().trim().length() >= 1) return t.toString().trim();
+        for (int i = 0; i < n.getChildCount(); i++) {
+            String r = primeiroTexto(n.getChild(i), prof + 1);
+            if (r != null) return r;
+        }
+        CharSequence d = n.getContentDescription();
+        return d != null && d.length() > 0 ? d.toString() : null;
     }
 
     private AccessibilityNodeInfo maiorRolavel(AccessibilityNodeInfo no, AccessibilityNodeInfo melhor, int prof) {

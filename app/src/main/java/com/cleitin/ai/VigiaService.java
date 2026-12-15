@@ -19,8 +19,6 @@ import android.os.PowerManager;
 import org.json.JSONObject;
 import org.vosk.Model;
 import org.vosk.Recognizer;
-import org.vosk.android.RecognitionListener;
-import org.vosk.android.SpeechService;
 import org.vosk.android.StorageService;
 
 import java.util.regex.Pattern;
@@ -30,7 +28,7 @@ import java.util.regex.Pattern;
  * Quando ouve, solta o microfone e acorda a bolinha, que abre o modo conversa.
  * O Android exige uma notificação fixa enquanto o microfone está em uso.
  */
-public class VigiaService extends Service implements RecognitionListener {
+public class VigiaService extends Service {
 
     public static final String CANAL = "cleitin_vigia";
     private static volatile String ultimoOuvido = "";
@@ -43,7 +41,6 @@ public class VigiaService extends Service implements RecognitionListener {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Model modelo;
-    private SpeechService escuta;
     private boolean pausado = false;  // durante a conversa com a bolinha ou com a tela apagada
     private Pattern palavra;
     private long ignorarAte = 0; // depois de uma conversa, ignora uns segundos (eco, fim de fala)
@@ -101,73 +98,149 @@ public class VigiaService extends Service implements RecognitionListener {
     }
 
     // ================================================================ escuta
+    /*
+     * Dois reconhecedores ouvem o mesmo áudio:
+     *  - "nome": só conhece o nome do Cleitin e palavras de som parecido (acha o nome com facilidade);
+     *  - "livre": entende frases comuns (serve para saber se o nome veio sozinho ou no meio de uma conversa).
+     * Acorda quando o nome vem sozinho, no começo da fala ("Cleitin", "ei Cleitin", "Cleitin, abre o zap").
+     * "Deixei o leite na mesa" não acorda, porque há palavras antes de "leite".
+     */
+    private Thread escuta;
+    private volatile boolean escutando = false;
+
     private void retomar() {
         if (modelo == null || escuta != null) return;
-        try {
-            Recognizer rec;
-            try {
-                // Modo "lista de palavras": o Vosk só escolhe entre o nome do Cleitin, palavras de som parecido
-                // e "[unk]" (qualquer outra coisa). Assim ele não confunde "Cleitin" com uma frase qualquer.
-                rec = new Recognizer(modelo, 16000.0f, gramatica());
-            } catch (Exception semLista) {
-                rec = new Recognizer(modelo, 16000.0f);
-            }
-            rec.setWords(true); // confiança de cada palavra, para não acordar com barulho
-            escuta = new SpeechService(rec, 16000.0f);
-            escuta.startListening(this);
-            atualizarNotificacao("Diga \"Cleitin\", espere o bip e fale o pedido.");
-        } catch (Exception e) {
-            escuta = null;
-            atualizarNotificacao("Microfone ocupado; tento de novo em instantes.");
-            ui.postDelayed(this::retomar, 5000);
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            atualizarNotificacao("Preciso da permissão de microfone.");
+            return;
         }
+        escutando = true;
+        escuta = new Thread(this::laco, "cleitin-vigia");
+        escuta.start();
+        atualizarNotificacao("Diga \"Cleitin\", espere o bip e fale o pedido.");
     }
 
     private void parar() {
-        if (escuta != null) {
-            try {
-                escuta.stop();
-                escuta.shutdown();
-            } catch (Exception ignorado) { }
-            escuta = null;
+        escutando = false;
+        Thread t = escuta;
+        escuta = null;
+        if (t != null) {
+            try { t.join(600); } catch (InterruptedException ignorado) { }
         }
     }
 
-    /**
-     * Só acorda com a frase completa (não com pedaços), curta (até 5 palavras), com o nome logo no começo
-     * ("Cleitin", "ei Cleitin") e reconhecido com boa confiança. "Deixei o leite na mesa" não acorda.
-     */
-    private void verificar(String json) {
+    private void laco() {
+        android.media.AudioRecord ar = null;
+        Recognizer nome = null, livre = null;
         try {
-            JSONObject j = new JSONObject(json);
-            String t = j.optString("text", "").trim();
-            if (t.isEmpty() || t.equals("[unk]")) return;
-            ultimoOuvido = t;
-            if (System.currentTimeMillis() < ignorarAte) return;
-            String[] tokens = t.toLowerCase(java.util.Locale.ROOT).split("\\s+");
-            if (tokens.length > 5) return;
-            int pos = -1;
-            for (int i = 0; i < Math.min(2, tokens.length); i++) {
-                if (palavra.matcher(Regras.normalizar(tokens[i])).find()) { pos = i; break; }
+            try {
+                nome = new Recognizer(modelo, 16000.0f, gramatica());
+            } catch (Exception semLista) {
+                nome = new Recognizer(modelo, 16000.0f);
             }
-            if (pos < 0) return;
-            org.json.JSONArray palavras = j.optJSONArray("result");
-            if (palavras != null) {
-                boolean confiante = false;
-                for (int i = 0; i < palavras.length(); i++) {
-                    JSONObject w = palavras.getJSONObject(i);
-                    if (palavra.matcher(Regras.normalizar(w.optString("word", ""))).find()
-                            && w.optDouble("conf", 1.0) >= 0.6) confiante = true;
+            nome.setWords(true);
+            livre = new Recognizer(modelo, 16000.0f);
+            livre.setWords(true);
+            int min = android.media.AudioRecord.getMinBufferSize(16000, android.media.AudioFormat.CHANNEL_IN_MONO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT);
+            ar = new android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                    android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT,
+                    Math.max(min, 16000));
+            ar.startRecording();
+            if (ar.getRecordingState() != android.media.AudioRecord.RECORDSTATE_RECORDING) throw new Exception("microfone ocupado");
+            short[] buf = new short[2000]; // 1/8 de segundo
+            java.util.List<Palavra> ouvidas = new java.util.ArrayList<>();
+            while (escutando) {
+                int n = ar.read(buf, 0, buf.length);
+                if (n <= 0) { if (n < 0) throw new Exception("erro de leitura " + n); continue; }
+                if (livre.acceptWaveForm(buf, n)) juntar(ouvidas, livre.getResult());
+                if (nome.acceptWaveForm(buf, n)) {
+                    String g = nome.getResult();
+                    juntar(ouvidas, livre.getFinalResult());
+                    String texto = textoDe(ouvidas);
+                    String tg = new JSONObject(g).optString("text", "").trim();
+                    if (!tg.isEmpty() || !texto.isEmpty()) ultimoOuvido = (texto.isEmpty() ? "…" : texto)
+                            + (tg.isEmpty() ? "" : "   [nome: " + tg + "]");
+                    java.util.List<Palavra> doNome = new java.util.ArrayList<>();
+                    juntar(doNome, g);
+                    boolean acorda = System.currentTimeMillis() >= ignorarAte && decidir(doNome, ouvidas, palavra);
+                    ouvidas.clear();
+                    if (acorda) {
+                        ui.post(this::acordar);
+                        break;
+                    }
                 }
-                if (!confiante) return;
             }
-            acordar();
+        } catch (Exception e) {
+            if (escutando) {
+                Thread eu = Thread.currentThread();
+                ui.post(() -> atualizarNotificacao("Microfone ocupado; tento de novo em instantes."));
+                ui.postDelayed(() -> { if (escuta == eu) { escuta = null; retomar(); } }, 4000);
+            }
+        } finally {
+            if (ar != null) {
+                try { ar.stop(); } catch (Exception ignorado) { }
+                ar.release();
+            }
+            if (nome != null) try { nome.close(); } catch (Exception ignorado) { }
+            if (livre != null) try { livre.close(); } catch (Exception ignorado) { }
+        }
+    }
+
+    /** Uma palavra entendida, com o tempo em segundos. */
+    static final class Palavra {
+        final String w; final double ini, fim, conf;
+        Palavra(String w, double ini, double fim, double conf) { this.w = w; this.ini = ini; this.fim = fim; this.conf = conf; }
+    }
+
+    static void juntar(java.util.List<Palavra> lista, String json) {
+        try {
+            org.json.JSONArray r = new JSONObject(json).optJSONArray("result");
+            if (r == null) return;
+            for (int i = 0; i < r.length(); i++) {
+                JSONObject o = r.getJSONObject(i);
+                lista.add(new Palavra(o.optString("word"), o.optDouble("start"), o.optDouble("end"), o.optDouble("conf", 1)));
+            }
         } catch (Exception ignorado) { }
     }
 
+    static String textoDe(java.util.List<Palavra> lista) {
+        StringBuilder sb = new StringBuilder();
+        for (Palavra p : lista) sb.append(sb.length() > 0 ? " " : "").append(p.w);
+        return sb.toString();
+    }
+
+    private static final java.util.Set<String> CHAMADAS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "ei", "oi", "ok", "o", "e", "hey", "ai", "a", "eu"));
+
+    /**
+     * Decide se acorda: o reconhecedor do nome achou o nome com confiança, e o reconhecedor livre não ouviu
+     * palavras ANTES dele (fora "ei"/"oi") nem uma frase comprida DEPOIS.
+     */
+    static boolean decidir(java.util.List<Palavra> doNome, java.util.List<Palavra> ouvidas, Pattern palavra) {
+        Palavra n = null;
+        for (Palavra p : doNome) {
+            if (!p.w.equals("[unk]") && palavra.matcher(Regras.normalizar(p.w)).find() && p.conf >= 0.5) { n = p; break; }
+        }
+        if (n == null) return false;
+        int antes = 0, depois = 0;
+        for (Palavra p : ouvidas) {
+            String w = Regras.normalizar(p.w);
+            if (palavra.matcher(w).find()) continue;
+            if (p.fim <= n.ini + 0.05 && p.ini >= n.ini - 4) {
+                if (!CHAMADAS.contains(w)) antes++;
+            } else if (p.ini >= n.fim - 0.05 && p.ini <= n.fim + 4) {
+                depois++;
+            }
+        }
+        return antes == 0 && depois <= 4;
+    }
+
     /** Palavras que o Vosk às vezes escreve quando a pessoa diz "Cleitin" (o modelo não conhece o nome). */
-    static final String[] PARECIDAS = {"cleitin", "cleiton", "clayton", "kleiton", "claiton", "cleide", "leite",
-            "leitinho", "leiton", "deitei", "clinton", "cleitinho", "leitão"};
+    // testado no CI (ferramentas/teste_voz.py): estas existem no vocabulário do modelo e são o que ele
+    // mais escolhe quando ouve "Cleitin"; as outras são ignoradas pelo Vosk, mas não atrapalham
+    static final String[] PARECIDAS = {"leite", "tim", "clayton", "cleide", "clinton", "clean", "deitei", "deitem",
+            "cleitin", "cleiton", "kleiton"};
 
     /** Lista de palavras para o modo gramática do Vosk: as de ativação + as parecidas + "[unk]". */
     private String gramatica() {
@@ -196,17 +269,6 @@ public class VigiaService extends Service implements RecognitionListener {
             if (pm == null || pm.isInteractive()) retomar();
         })), 300);
     }
-
-    @Override public void onPartialResult(String hipotese) {
-        try { // só para mostrar em "O que ele ouviu", sem acordar
-            String t = new JSONObject(hipotese).optString("partial", "").trim();
-            if (!t.isEmpty()) ultimoOuvido = t;
-        } catch (Exception ignorado) { }
-    }
-    @Override public void onResult(String hipotese) { verificar(hipotese); }
-    @Override public void onFinalResult(String hipotese) { verificar(hipotese); }
-    @Override public void onError(Exception e) { parar(); ui.postDelayed(this::retomar, 3000); }
-    @Override public void onTimeout() { parar(); retomar(); }
 
     // ================================================================ palavra
     /** "cleitin, cleiton, clayton" -> regex que acha qualquer uma delas como palavra inteira. */
