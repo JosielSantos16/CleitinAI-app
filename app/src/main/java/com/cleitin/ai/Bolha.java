@@ -54,6 +54,10 @@ public class Bolha {
     /** Modo conversa: depois de responder, volta a ouvir sozinho até um silêncio ou "obrigado". */
     private boolean conversando = false;
     private boolean ouvirDepoisDeFalar = false;
+    /** Ação esperando um "sim" (ex.: ligar no WhatsApp). */
+    private Runnable pendente;
+    private static final java.util.regex.Pattern SIM = java.util.regex.Pattern.compile(
+            "^(sim|pode|pode sim|pode ligar|liga|ligar|isso|confirma|confirmo|claro|com certeza|ok|beleza|manda|vai|faz)\\b.*");
     private TextToSpeech tts;
     private boolean ttsPronto = false;
     private Agente agente;
@@ -212,6 +216,11 @@ public class Bolha {
 
     // ================================================================ toque
     private void tocou() {
+        if (pendente != null) {
+            pendente = null;
+            dizer("Ok, cancelei.", false);
+            return;
+        }
         if (agente != null) {
             agente.parar();
             dizer("Parando o agente…", false);
@@ -266,6 +275,12 @@ public class Bolha {
         public void onError(int erro) {
             pararDeOuvir();
             boolean silencio = erro == SpeechRecognizer.ERROR_NO_MATCH || erro == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+            if (pendente != null) {
+                pendente = null;
+                conversando = false;
+                dizer("Não ouvi resposta, então cancelei.", false);
+                return;
+            }
             if (silencio && conversando) {
                 conversando = false;
                 dizer("Fim da conversa. Toque para falar de novo.", false);
@@ -284,6 +299,18 @@ public class Bolha {
                 return;
             }
             String falado = r.get(0);
+            if (pendente != null) {
+                Runnable acao = pendente;
+                pendente = null;
+                if (SIM.matcher(Regras.normalizar(falado)).matches()) {
+                    conversando = false;
+                    dizer("“" + falado + "”\nCerto!", true);
+                    acao.run();
+                } else {
+                    dizer("“" + falado + "”\nOk, cancelei.", true);
+                }
+                return;
+            }
             if (DESPEDIDA.matcher(Regras.normalizar(falado)).matches()) {
                 conversando = false;
                 dizer("Por nada, chefe!", true);
@@ -302,10 +329,15 @@ public class Bolha {
     // ================================================================ comando
     private void processar(String comando) {
         String resposta;
+        Regras regras = new Regras(servico, null);
         try {
-            resposta = new Regras(servico, null).tentar(comando);
+            resposta = regras.tentar(comando);
         } catch (Exception e) {
             resposta = "Deu um erro: " + e.getMessage();
+        }
+        if (regras.acaoPendente != null) {
+            perguntar("“" + comando + "”\n" + resposta, regras.acaoPendente);
+            return;
         }
         if (resposta != null) {
             responder("“" + comando + "”\n" + resposta);
@@ -325,10 +357,15 @@ public class Bolha {
             String traduzido = Interprete.traduzir(cerebro, comando);
             ui.post(() -> {
                 String resp = null;
+                Regras r2 = new Regras(servico, null);
                 if (traduzido != null) {
-                    try { resp = new Regras(servico, null).tentar(traduzido); } catch (Exception ignorado) { }
+                    try { resp = r2.tentar(traduzido); } catch (Exception ignorado) { }
                 }
-                if (resp != null) {
+                if (r2.acaoPendente != null) {
+                    bola.setBackground(circulo(VERDE));
+                    bola.setText("C");
+                    perguntar("“" + comando + "”\n(entendi: " + traduzido + ")\n" + resp, r2.acaoPendente);
+                } else if (resp != null) {
                     bola.setBackground(circulo(VERDE));
                     bola.setText("C");
                     responder("“" + comando + "”\n(entendi: " + traduzido + ")\n" + resp);
@@ -361,6 +398,16 @@ public class Bolha {
                 });
             }
         });
+    }
+
+    /** Faz uma pergunta de sim/não e ouve a resposta (mesmo com o modo conversa desligado). */
+    private void perguntar(String texto, Runnable acao) {
+        pendente = acao;
+        ouvirDepoisDeFalar = true;
+        if (!conversando) conversando = true;
+        boolean vaiFalar = ttsPronto && config.falar();
+        dizer(texto, true);
+        if (!vaiFalar) ui.postDelayed(this::continuarConversa, 1500);
     }
 
     /** Resposta a um comando: fala e, no modo conversa, volta a ouvir quando terminar de falar. */

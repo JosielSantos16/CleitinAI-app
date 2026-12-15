@@ -41,6 +41,10 @@ public class Regras {
     private String original;   // pedido como foi escrito (NFC, espaços normalizados)
     private String texto;      // minúsculo e sem acento, mesmo tamanho de `original`
 
+    /** Ação que precisa de um "sim" antes (ex.: ligar no WhatsApp). Quem chama pergunta e executa. */
+    public Runnable acaoPendente;
+    public String perguntaPendente;
+
     public Regras(Activity act) { this(act, act); }
 
     public Regras(Context ctx, Activity act) {
@@ -106,6 +110,8 @@ public class Regras {
 
     // ================================================================ entrada
     public String tentar(String comando) {
+        acaoPendente = null;
+        perguntaPendente = null;
         preparar(comando);
         if (texto.isEmpty()) return null;
         String r;
@@ -120,6 +126,7 @@ public class Regras {
         if ((r = alarme()) != null) return r;
         if ((r = timer()) != null) return r;
         if ((r = whatsapp()) != null) return r;
+        if ((r = chamadaWhatsapp()) != null) return r;
         if ((r = ligacao()) != null) return r;
         if ((r = youtube()) != null) return r;
         if ((r = spotify()) != null) return r;
@@ -555,6 +562,7 @@ public class Regras {
 
     private String[] contato(String alvo) {
         avisoContato = null;
+        alvo = alvo.replaceFirst("(?iu)^((o|a|os|as) )?((meu|minha|meus|minhas) )?", "");
         String digitos = alvo.replaceAll("\\D", "");
         if (digitos.length() >= 8 && !normalizar(alvo).matches(".*[a-z].*")) return new String[]{alvo, alvo};
         String falta = faltaPermissao("ler seus contatos", Manifest.permission.READ_CONTACTS);
@@ -597,6 +605,63 @@ public class Regras {
             return null;
         }
         return achados.get(0);
+    }
+
+    // ================================================================ chamada no WhatsApp
+    private static final Pattern CHAMADA_WPP = p("^(liga|ligar|ligue|chama|chamar|telefona|telefonar|faz|faca|fazer|"
+            + "inicia|iniciar|da) ?(uma )?(ligacao|chamada|videochamada|video chamada)?(?<video> de video)? "
+            + "((para|pra|pro|com|ao|a|o) )?(?<alvo>.+?) (no|pelo|por) (whatsapp|zap|whats|wpp)$"
+            + "|^(?<v2>videochamada|video chamada|chamada de video) ((para|pra|pro|com|ao|a|o) )?(?<alvo2>.+?)"
+            + "( (no|pelo|por) (whatsapp|zap|whats|wpp))?$");
+    private static final String MIME_VOZ = "vnd.android.cursor.item/vnd.com.whatsapp.voip.call";
+    private static final String MIME_VIDEO = "vnd.android.cursor.item/vnd.com.whatsapp.video.call";
+
+    private String chamadaWhatsapp() {
+        Matcher m = CHAMADA_WPP.matcher(texto);
+        if (!m.matches()) return null;
+        boolean video = m.group("video") != null || m.group("v2") != null || texto.contains("video");
+        String alvo = m.start("alvo") >= 0 ? trecho(m, "alvo") : trecho(m, "alvo2");
+        alvo = alvo.replaceFirst("(?iu)^((o|a|os|as) )?((meu|minha|meus|minhas) )?", "");
+        String falta = faltaPermissao("ler seus contatos", Manifest.permission.READ_CONTACTS);
+        if (falta != null) return falta;
+        if (!instalado("com.whatsapp")) return "O WhatsApp não está instalado.";
+        String mime = video ? MIME_VIDEO : MIME_VOZ;
+        String[] pedidas = normalizar(alvo).split(" ");
+        long idAchado = -1;
+        String nomeAchado = null;
+        int achados = 0;
+        try (Cursor c = ctx.getContentResolver().query(ContactsContract.Data.CONTENT_URI,
+                new String[]{ContactsContract.Data._ID, ContactsContract.Data.DISPLAY_NAME},
+                ContactsContract.Data.MIMETYPE + "=?", new String[]{mime}, null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String nome = c.getString(1);
+                    if (nome == null) continue;
+                    String[] pal = normalizar(nome).split(" ");
+                    boolean ok = true;
+                    for (String pp : pedidas) {
+                        boolean tem = false;
+                        for (String pc : pal) if (pc.startsWith(pp)) { tem = true; break; }
+                        if (!tem) { ok = false; break; }
+                    }
+                    if (!ok) continue;
+                    if (normalizar(nome).equals(normalizar(alvo))) { idAchado = c.getLong(0); nomeAchado = nome; achados = 1; break; }
+                    achados++;
+                    if (idAchado < 0) { idAchado = c.getLong(0); nomeAchado = nome; }
+                }
+            }
+        }
+        if (idAchado < 0) return "Não achei \"" + alvo + "\" nos contatos do WhatsApp.";
+        if (achados > 1) return "Achei mais de um contato com \"" + alvo + "\" no WhatsApp. Diga o nome completo.";
+        final Intent i = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(android.content.ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, idAchado), mime)
+                .setPackage("com.whatsapp");
+        final String nome = nomeAchado;
+        acaoPendente = () -> {
+            if (!abrir(i)) abrir(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/")));
+        };
+        perguntaPendente = (video ? "Fazer chamada de vídeo" : "Ligar") + " para " + nome + " no WhatsApp?";
+        return perguntaPendente + " Diga sim ou não.";
     }
 
     // ================================================================ ligação

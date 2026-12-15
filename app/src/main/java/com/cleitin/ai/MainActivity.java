@@ -360,6 +360,10 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             resposta = "Deu um erro nesse comando: " + e.getMessage();
         }
+        if (regras.acaoPendente != null) {
+            confirmar(regras.perguntaPendente, regras.acaoPendente);
+            return;
+        }
         if (resposta != null) {
             adicionar("cleitin", resposta);
             falar(resposta);
@@ -383,7 +387,10 @@ public class MainActivity extends Activity {
                 if (traduzido != null) {
                     try { resp = regras.tentar(traduzido); } catch (Exception ignorado) { }
                 }
-                if (resp != null) {
+                if (regras.acaoPendente != null) {
+                    adicionar("passo", "entendi: " + traduzido);
+                    confirmar(regras.perguntaPendente, regras.acaoPendente);
+                } else if (resp != null) {
                     adicionar("passo", "entendi: " + traduzido);
                     adicionar("cleitin", resp);
                     falar(resp);
@@ -426,6 +433,16 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void confirmar(String pergunta, Runnable acao) {
+        adicionar("cleitin", pergunta);
+        falar(pergunta);
+        new AlertDialog.Builder(this)
+                .setMessage(pergunta)
+                .setPositiveButton("Sim", (d, w) -> acao.run())
+                .setNegativeButton("Não", (d, w) -> adicionar("cleitin", "Ok, cancelei."))
+                .show();
     }
 
     private int dp(int v) {

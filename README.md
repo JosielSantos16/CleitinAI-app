@@ -21,6 +21,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "me acorda às 7", "alarme para 6:30", "timer de 5 minutos" | alarme e timer |
 | "anota comprar pão", "ideia: app de ônibus", "lê minhas notas", "apaga a última nota" | notas e caderno de ideias, guardados no Cleitin |
 | "marca dentista sexta às 15h", "lembra que tenho prova dia 18/12 às 8h", "o que eu tenho amanhã?" | cria e consulta eventos no calendário, sem abrir a agenda |
+| "liga pra minha mãe no WhatsApp", "chamada de vídeo com o João no WhatsApp" | pergunta "Ligar para ... no WhatsApp?" e liga quando você diz "sim" |
 | "liga para Maria" | abre o discador com o número (você toca em ligar) |
 | "manda mensagem para Maria dizendo chego já" | abre o WhatsApp com a mensagem pronta (você toca em enviar) |
 | "toca Mamonas Assassinas no Spotify" | toca direto no Spotify |

@@ -39,11 +39,24 @@ public class CerebroGemini extends Cerebro {
 
         Map<String, String> cab = new HashMap<>();
         cab.put("x-goog-api-key", chave);
-        String resposta;
-        try {
-            resposta = postJson(BASE + modelo + ":generateContent", corpo.toString(), cab, 60000);
-        } catch (Exception e) {
+        String resposta = null;
+        Exception ultimo = null;
+        for (int tentativa = 0; tentativa < 3 && resposta == null; tentativa++) {
+            try {
+                resposta = postJson(BASE + modelo + ":generateContent", corpo.toString(), cab, 60000);
+            } catch (Exception e) {
+                ultimo = e;
+                String m = String.valueOf(e.getMessage());
+                boolean sobrecarga = m.contains("HTTP 503") || m.contains("HTTP 500") || m.contains("HTTP 502");
+                if (!sobrecarga) break;
+                Thread.sleep(tentativa == 0 ? 2000 : 5000);
+            }
+        }
+        if (resposta == null) {
+            Exception e = ultimo == null ? new Exception("sem resposta") : ultimo;
             String m = String.valueOf(e.getMessage());
+            if (m.contains("HTTP 503") || m.contains("HTTP 500") || m.contains("HTTP 502"))
+                throw new Exception("o Gemini está sobrecarregado agora (pico de uso no Google). Tente de novo em alguns minutos");
             if (m.contains("HTTP 429")) throw new Exception("a cota gratuita do Gemini acabou por agora; tente mais tarde");
             if (m.contains("HTTP 404")) throw new Exception("o modelo \"" + modelo + "\" não existe; confira o nome no AI Studio");
             if (m.contains("HTTP 400") || m.contains("HTTP 403")) throw new Exception("a chave do Gemini foi recusada; confira nas Configurações");
