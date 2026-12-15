@@ -23,7 +23,7 @@ public class ConfigActivity extends Activity {
     private Config config;
     private RadioGroup grupo;
     private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini, modeloGeminiRapido,
-            chaveGroq, modeloGroq, urlServidor, chaveServidor, modeloServidor;
+            chaveGroq, modeloGroq, chaveMistral, modeloMistral;
     private CheckBox falar, conversa, vigia, confirmar, jarvis;
     private Button botaoVoz;
     private EditText minutosAtento;
@@ -69,7 +69,8 @@ public class ConfigActivity extends Activity {
         grupo.check(Config.CEREBRO_CLAUDE.equals(c) ? 2 : Config.CEREBRO_OLLAMA.equals(c) ? 3
                 : Config.CEREBRO_GEMINI.equals(c) ? 4 : Config.CEREBRO_FILA.equals(c) ? 5 : 1);
         texto(l, "Automático: usa o Gemini; quando a cota grátis dele acaba ou ele fica sobrecarregado, passa sozinho "
-                + "para o Groq e depois para o Ollama do notebook (se configurados). Preencha as chaves abaixo.");
+                + "para o Groq, a Mistral e depois para o Ollama do notebook (se configurados). Quanto mais chaves, "
+                + "mais difícil acabar a cota. Preencha as chaves abaixo.");
 
         titulo(l, "Gemini (grátis)");
         texto(l, "1. No navegador, entre em aistudio.google.com com sua conta Google.\n"
@@ -83,16 +84,14 @@ public class ConfigActivity extends Activity {
         modeloGemini = campo(l, "Modelo esperto (padrão: " + Config.MODELO_GEMINI_PADRAO + ")",
                 config.modeloGemini().equals(Config.MODELO_GEMINI_PADRAO) ? "" : config.modeloGemini(), false);
 
-        titulo(l, "FreeLLMAPI no notebook (grátis, muitos provedores)");
-        texto(l, "O FreeLLMAPI junta a cota grátis de vários provedores (Google, Groq, Cerebras, OpenRouter...) e troca "
-                + "sozinho quando um acaba. Ele roda no notebook: só funciona com o notebook ligado e no mesmo Wi-Fi. "
-                + "Quando não achar o notebook, o Cleitin usa os outros cérebros abaixo.\n"
-                + "1. No notebook (Linux), instale com Docker liberando a rede: HOST_BIND=0.0.0.0 e o instalador do site freellmapi.co.\n"
-                + "2. Abra http://localhost:3001 no notebook, cadastre as chaves dos provedores e copie a chave freellmapi-...\n"
-                + "3. Descubra o IP do notebook (comando: hostname -I) e preencha abaixo.");
-        urlServidor = campo(l, "IP do notebook (ex.: 192.168.0.10)", config.urlServidor(), false);
-        chaveServidor = campo(l, "Chave do FreeLLMAPI (freellmapi-...)", config.chaveServidor(), true);
-        modeloServidor = campo(l, "Modelo (padrão: auto)", config.modeloServidor().equals("auto") ? "" : config.modeloServidor(), false);
+        titulo(l, "Mistral (grátis, muita cota)");
+        texto(l, "1. No navegador, entre em console.mistral.ai e crie a conta (pede para confirmar o número de celular).\n"
+                + "2. Em Assinatura, escolha o plano grátis \"Experiment\" e aceite.\n"
+                + "3. Em \"API Keys\", crie uma chave e cole aqui.\n"
+                + "Atenção: no plano grátis a Mistral pode usar os pedidos para treinar os modelos dela; não peça coisas sigilosas.");
+        chaveMistral = campo(l, "Chave da Mistral", config.chaveMistral(), true);
+        modeloMistral = campo(l, "Modelo (padrão: " + Config.MODELO_MISTRAL_PADRAO + ")",
+                config.modeloMistral().equals(Config.MODELO_MISTRAL_PADRAO) ? "" : config.modeloMistral(), false);
 
         titulo(l, "Groq (grátis)");
         texto(l, "1. No navegador, entre em console.groq.com (dá para entrar com a conta Google).\n"
@@ -238,8 +237,7 @@ public class ConfigActivity extends Activity {
         config.salvarGemini(chaveGemini.getText().toString(), modeloGemini.getText().toString(),
                 modeloGeminiRapido.getText().toString());
         config.salvarGroq(chaveGroq.getText().toString(), modeloGroq.getText().toString());
-        config.salvarServidor(urlServidor.getText().toString(), chaveServidor.getText().toString(),
-                modeloServidor.getText().toString());
+        config.salvarMistral(chaveMistral.getText().toString(), modeloMistral.getText().toString());
         config.palavrasAtivacao(palavras.getText().toString());
         config.vigia(vigia.isChecked());
         config.jarvis(jarvis.isChecked());

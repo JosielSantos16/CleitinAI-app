@@ -239,10 +239,15 @@ public class Agente {
         sb.append("App em primeiro plano: ").append(tela.pacote.isEmpty() ? "(desconhecido)" : tela.pacote).append("\n\n");
         sb.append("Ações já feitas:\n");
         if (historico.isEmpty()) sb.append("(nenhuma)\n");
-        for (int i = 0; i < historico.size(); i++) sb.append(i + 1).append(". ").append(historico.get(i)).append('\n');
+        // economia de cota: só as últimas 8 ações, no máximo 60 itens e 25 textos curtos da tela
+        int ini = Math.max(0, historico.size() - 8);
+        if (ini > 0) sb.append("(").append(ini).append(" ações antes destas)\n");
+        for (int i = ini; i < historico.size(); i++) sb.append(i + 1).append(". ").append(historico.get(i)).append('\n');
         sb.append("\nItens tocáveis:\n");
         if (tela.itens.isEmpty()) sb.append("(nenhum: a tela pode estar carregando)\n");
+        int nItens = 0;
         for (CleitinService.Elemento e : tela.itens) {
+            if (++nItens > 60) { sb.append("(mais itens abaixo; deslize para ver)\n"); break; }
             sb.append('[').append(e.numero).append("] \"").append(e.rotulo).append('"');
             List<String> tags = new ArrayList<>();
             if (e.editavel) tags.add(e.senha ? "campo de senha" : "campo de texto");
@@ -252,7 +257,11 @@ public class Agente {
         }
         if (!tela.textos.isEmpty()) {
             sb.append("\nTextos na tela (só leitura, NÃO são tocáveis):\n");
-            for (String t : tela.textos) sb.append("- ").append(t).append('\n');
+            int nTextos = 0;
+            for (String t : tela.textos) {
+                if (++nTextos > 25) break;
+                sb.append("- ").append(t.length() > 80 ? t.substring(0, 80) + "…" : t).append('\n');
+            }
         }
         if (tela.rolavel) sb.append("\n(A tela rola: use deslizar para ver mais itens.)\n");
         if (erro != null) sb.append("\nSua resposta anterior foi recusada: ").append(erro).append(". Responda de novo.\n");

@@ -15,17 +15,26 @@ public class CerebroGroq extends Cerebro {
     private boolean aceitaEsforco; // "reasoning_effort": "low" (pensar pouco), só no Groq
 
     public CerebroGroq(String chave, String modelo) {
-        this(URL_GROQ, chave, modelo, "Groq grátis", false);
+        this(URL_GROQ, chave, modelo, "Groq grátis", false, true);
+    }
+
+    /** Mistral, plano grátis "Experiment" (também compatível com a OpenAI). */
+    static CerebroGroq mistral(String chave, String modelo) {
+        return new CerebroGroq("https://api.mistral.ai/v1/chat/completions", chave, modelo, "Mistral grátis", false, false);
     }
 
     /** Qualquer servidor compatível com a OpenAI (ex.: FreeLLMAPI rodando no notebook). */
     public CerebroGroq(String url, String chave, String modelo, String rotulo, boolean servidorDeCasa) {
+        this(url, chave, modelo, rotulo, servidorDeCasa, !servidorDeCasa);
+    }
+
+    public CerebroGroq(String url, String chave, String modelo, String rotulo, boolean servidorDeCasa, boolean esforco) {
         this.url = url;
         this.chave = chave;
         this.modelo = modelo;
         this.rotulo = rotulo;
         this.servidorDeCasa = servidorDeCasa;
-        this.aceitaEsforco = !servidorDeCasa;
+        this.aceitaEsforco = esforco;
     }
 
     /** "192.168.0.10" -> "http://192.168.0.10:3001/v1/chat/completions" */

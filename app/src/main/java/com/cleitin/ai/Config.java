@@ -50,6 +50,14 @@ public class Config {
         prefs.edit().putString("chave_groq", chave.trim()).putString("modelo_groq", modelo.trim()).apply();
     }
 
+    public static final String MODELO_MISTRAL_PADRAO = "mistral-small-latest";
+    public String chaveMistral() { return prefs.getString("chave_mistral", "").trim(); }
+    public String modeloMistral() { return vazioOu(prefs.getString("modelo_mistral", ""), MODELO_MISTRAL_PADRAO); }
+
+    public void salvarMistral(String chave, String modelo) {
+        prefs.edit().putString("chave_mistral", chave.trim()).putString("modelo_mistral", modelo.trim()).apply();
+    }
+
     /** FreeLLMAPI (ou outro servidor compatível com a OpenAI) rodando no notebook. */
     public String urlServidor() { return prefs.getString("url_servidor", "").trim(); }
     public String chaveServidor() { return prefs.getString("chave_servidor", "").trim(); }
@@ -70,8 +78,9 @@ public class Config {
         // o FreeLLMAPI vem primeiro: ele mesmo troca entre dezenas de provedores grátis
         Cerebro servidor = urlServidor().isEmpty() ? null : new CerebroGroq(CerebroGroq.endereco(urlServidor()),
                 chaveServidor(), rapido && modeloServidor().equals("auto") ? "auto:fast" : modeloServidor(), "FreeLLMAPI", true);
-        Cerebro[] ordem = rapido ? new Cerebro[]{servidor, lite, groq, flash, ollama}
-                : new Cerebro[]{servidor, flash, groq, lite, ollama};
+        Cerebro mistral = chaveMistral().isEmpty() ? null : CerebroGroq.mistral(chaveMistral(), modeloMistral());
+        Cerebro[] ordem = rapido ? new Cerebro[]{servidor, lite, groq, mistral, flash, ollama}
+                : new Cerebro[]{servidor, flash, mistral, groq, lite, ollama};
         for (Cerebro c : ordem) if (c != null) f.add(c);
         if (f.isEmpty()) return null;
         return new CerebroFila(f);

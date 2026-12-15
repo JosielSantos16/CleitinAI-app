@@ -4,6 +4,12 @@ Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele ab
 
 Versão para PC (Python + ADB): projeto `CleitinAI`.
 
+## Novidades da v1.1
+
+- Mistral (plano grátis Experiment) entra na fila de cérebros: muito mais cota.
+- O modo agente gasta menos cota: manda só as últimas ações e uma versão mais curta da tela.
+- Saiu a seção do FreeLLMAPI das Configurações (precisava do notebook ligado).
+
 ## Novidades da v1.0
 
 - FreeLLMAPI no notebook como primeiro cérebro da fila (junta a cota grátis de vários provedores); sem o notebook, usa os outros.
