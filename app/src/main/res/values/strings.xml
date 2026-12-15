@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="descricao_acessibilidade">Permite que o CleitinAI leia a tela e toque, digite e role por você quando você pedir. Ele só age quando você dá um comando no app, e nunca toca em botões de enviar, pagar ou excluir sem você.</string>
+</resources>

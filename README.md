@@ -1,0 +1,60 @@
+# CleitinAI (app Android)
+
+Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele abre apps, mexe nas configurações, cria alarmes, pesquisa, liga, manda WhatsApp e, com um cérebro de IA ligado, faz tarefas de vários passos tocando na tela por você.
+
+Versão para PC (Python + ADB): projeto `CleitinAI`.
+
+## O que a v0.1 faz
+
+**Comandos rápidos (grátis, sem IA, na hora):**
+
+| Você diz | O que acontece |
+|---|---|
+| "abre o WhatsApp", "abrir calculadora" | abre o app pelo nome que aparece no celular |
+| "Wi-Fi", "vai em bateria", "sobre o telefone" | abre a tela certa das configurações |
+| "liga o Wi-Fi", "desativa o Bluetooth" | abre o painel para você tocar (o Android não deixa apps ligarem isso sozinhos) |
+| "liga a lanterna" | liga/desliga a lanterna |
+| "volume 7", "volume 50%", "volume no máximo", "aumenta o volume" | volume de mídia |
+| "brilho 50%", "brilho no máximo" | brilho (pede uma permissão na primeira vez) |
+| "pausa", "continua", "próxima", "música anterior" | controle de mídia |
+| "me acorda às 7", "alarme para 6:30", "timer de 5 minutos" | alarme e timer |
+| "liga para Maria" | abre o discador com o número (você toca em ligar) |
+| "manda mensagem para Maria dizendo chego já" | abre o WhatsApp com a mensagem pronta (você toca em enviar) |
+| "pesquisa lofi no YouTube", "pesquisa clima amanhã" | YouTube e Google |
+| "navega até a rodoviária", "onde fica o shopping" | Google Maps |
+| "voltar", "início", "recentes", "notificações", "bloquear tela", "tirar print" | ações do sistema |
+| "o que você sabe fazer?" | lista os comandos |
+
+**Modo agente (opcional):** qualquer outro pedido vai para um cérebro de IA, que lê a tela, decide a próxima ação e repete (até 15 passos):
+- **Claude** (nuvem): precisa de uma chave da API da Anthropic. Com o Haiku, menos de 1 centavo de dólar por tarefa.
+- **Ollama** (grátis): roda no notebook e o celular acessa pelo Wi-Fi.
+
+**Segurança:** o agente **nunca** toca em botões como enviar, pagar, comprar, excluir, confirmar ou Pix, nunca aperta Enter em apps de mensagem e nunca digita em campos de senha. Nesses casos ele para e pede para você terminar.
+
+## Instalar
+
+1. No celular, abra a página **Releases** deste repositório e baixe o `CleitinAI.apk` mais recente.
+2. Abra o arquivo. Se o Android pedir, permita "instalar apps desta fonte".
+3. Abra o CleitinAI e toque em **Ativar acessibilidade**.
+   - Se aparecer **"Configuração restrita"**: Configurações → Aplicativos → CleitinAI → ⋮ (três pontinhos) → **Permitir configurações restritas**. Depois ative de novo.
+4. (Opcional) **Configurações** do app → escolha o cérebro.
+5. (Opcional, estilo Jarvis) Configurações do celular → Aplicativos → Aplicativos padrão → **App de assistente digital** → CleitinAI. Assim, segurar o botão lateral/início abre o Cleitin já ouvindo.
+
+## Como funciona
+
+```
+MainActivity     tela de conversa (texto e voz), fala as respostas
+Regras           comandos rápidos (regex sobre o texto sem acento)
+CleitinService   serviço de acessibilidade: lê a tela e toca/digita/rola
+Agente           ciclo do modo agente + travas de segurança
+Cerebro*         Claude (API da Anthropic) ou Ollama (HTTP na rede local)
+ConfigActivity   escolha do cérebro, chave, IP do Ollama, voz
+```
+
+O APK é compilado pelo **GitHub Actions** a cada push na `main` (`.github/workflows/gerar-apk.yml`) e publicado na página de Releases.
+
+## Privacidade
+
+- A chave da API e as configurações ficam só no celular.
+- Contatos são lidos na hora do pedido e não são salvos.
+- Com o cérebro Claude, o texto da tela atual é enviado à API da Anthropic a cada passo do agente. Com o Ollama, tudo fica na sua rede.

@@ -1,0 +1,188 @@
+package com.cleitin.ai;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/** Configurações: cérebro do modo agente (nenhum, Claude ou Ollama), voz e limite de passos. */
+public class ConfigActivity extends Activity {
+
+    private Config config;
+    private RadioGroup grupo;
+    private EditText chave, modeloClaude, url, modeloOllama, passos;
+    private CheckBox falar;
+    private TextView resultadoTeste;
+
+    @Override
+    protected void onCreate(Bundle salvo) {
+        super.onCreate(salvo);
+        config = new Config(this);
+        int pad = dp(16);
+
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.setBackgroundColor(Color.parseColor("#111413"));
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(pad, pad, pad, pad);
+        rolagem.addView(l);
+
+        titulo(l, "Cérebro do modo agente");
+        texto(l, "Os comandos rápidos (abrir apps, alarme, volume, YouTube...) funcionam sempre, de graça. "
+                + "O cérebro só é usado em pedidos livres, como \"abre o YouTube e coloca um vídeo de gatos\".");
+
+        grupo = new RadioGroup(this);
+        RadioButton rNenhum = radio("Nenhum: só comandos rápidos (grátis)", 1);
+        RadioButton rClaude = radio("Claude (nuvem, centavos por tarefa)", 2);
+        RadioButton rOllama = radio("Ollama no notebook pelo Wi-Fi (grátis)", 3);
+        grupo.addView(rNenhum);
+        grupo.addView(rClaude);
+        grupo.addView(rOllama);
+        l.addView(grupo);
+        String c = config.cerebro();
+        grupo.check(Config.CEREBRO_CLAUDE.equals(c) ? 2 : Config.CEREBRO_OLLAMA.equals(c) ? 3 : 1);
+
+        titulo(l, "Claude");
+        texto(l, "Crie uma chave em console.anthropic.com (é paga à parte da assinatura do Claude; o Haiku custa "
+                + "menos de 1 centavo de dólar por tarefa). Coloque um limite de gasto no console. "
+                + "A chave fica só neste celular.");
+        chave = campo(l, "Chave da API (sk-ant-...)", config.chaveClaude(), true);
+        modeloClaude = campo(l, "Modelo (padrão: " + Config.MODELO_CLAUDE_PADRAO + ")",
+                config.modeloClaude().equals(Config.MODELO_CLAUDE_PADRAO) ? "" : config.modeloClaude(), false);
+
+        titulo(l, "Ollama no notebook");
+        texto(l, "No notebook, deixe o Ollama aceitar conexões da rede: rode  sudo systemctl edit ollama  e adicione "
+                + "Environment=\"OLLAMA_HOST=0.0.0.0\" na seção [Service], depois  sudo systemctl restart ollama. "
+                + "Descubra o IP do notebook com  hostname -I  e escreva aqui, ex.: 192.168.0.10. "
+                + "Celular e notebook precisam estar no mesmo Wi-Fi.");
+        url = campo(l, "IP do notebook (ex.: 192.168.0.10)", config.urlOllama(), false);
+        modeloOllama = campo(l, "Modelo (padrão: " + Config.MODELO_OLLAMA_PADRAO + ")",
+                config.modeloOllama().equals(Config.MODELO_OLLAMA_PADRAO) ? "" : config.modeloOllama(), false);
+
+        titulo(l, "Outros");
+        falar = new CheckBox(this);
+        falar.setText("Falar as respostas em voz alta");
+        falar.setTextColor(Color.WHITE);
+        falar.setChecked(config.falar());
+        l.addView(falar);
+        passos = campo(l, "Máximo de passos do agente", String.valueOf(config.maxPassos()), false);
+        passos.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        Button salvar = new Button(this);
+        salvar.setText("Salvar");
+        salvar.setAllCaps(false);
+        salvar.setOnClickListener(v -> {
+            salvarTudo();
+            Toast.makeText(this, "Configurações salvas.", Toast.LENGTH_SHORT).show();
+            finish();
+        });
+        l.addView(salvar);
+
+        Button testar = new Button(this);
+        testar.setText("Salvar e testar o cérebro");
+        testar.setAllCaps(false);
+        testar.setOnClickListener(v -> testar());
+        l.addView(testar);
+
+        resultadoTeste = new TextView(this);
+        resultadoTeste.setTextColor(Color.parseColor("#9FE1CB"));
+        resultadoTeste.setPadding(0, dp(8), 0, dp(24));
+        l.addView(resultadoTeste);
+
+        setContentView(rolagem);
+    }
+
+    private void salvarTudo() {
+        int sel = grupo.getCheckedRadioButtonId();
+        String cerebro = sel == 2 ? Config.CEREBRO_CLAUDE : sel == 3 ? Config.CEREBRO_OLLAMA : Config.CEREBRO_NENHUM;
+        int max;
+        try {
+            max = Math.max(3, Math.min(30, Integer.parseInt(passos.getText().toString().trim())));
+        } catch (NumberFormatException e) {
+            max = 15;
+        }
+        config.salvar(cerebro, chave.getText().toString(), modeloClaude.getText().toString(),
+                url.getText().toString(), modeloOllama.getText().toString(), falar.isChecked(), max);
+    }
+
+    private void testar() {
+        salvarTudo();
+        Cerebro c = config.criarCerebro();
+        if (c == null) {
+            resultadoTeste.setText("Nenhum cérebro configurado: escolha Claude (com chave) ou Ollama (com IP).");
+            return;
+        }
+        resultadoTeste.setText("Testando " + c.nome() + "…");
+        Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            String r;
+            try {
+                String resp = c.perguntar("Responda só com JSON.",
+                        "Responda exatamente {\"acao\": \"concluido\", \"resposta\": \"Pois não, chefe!\"}");
+                r = "Funcionou! Resposta: " + Cerebro.encurtar(resp, 200) + "\n" + c.resumoUso();
+            } catch (Exception e) {
+                r = "Falhou: " + e.getMessage();
+            }
+            String fr = r;
+            ui.post(() -> resultadoTeste.setText(fr));
+        }).start();
+    }
+
+    // ---------------------------------------------------------------- helpers
+    private void titulo(LinearLayout l, String t) {
+        TextView tv = new TextView(this);
+        tv.setText(t);
+        tv.setTextSize(18);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(Color.parseColor("#9FE1CB"));
+        tv.setPadding(0, dp(18), 0, dp(4));
+        l.addView(tv);
+    }
+
+    private void texto(LinearLayout l, String t) {
+        TextView tv = new TextView(this);
+        tv.setText(t);
+        tv.setTextSize(13);
+        tv.setTextColor(Color.parseColor("#B3B3B3"));
+        tv.setTextIsSelectable(true);
+        l.addView(tv);
+    }
+
+    private RadioButton radio(String t, int id) {
+        RadioButton r = new RadioButton(this);
+        r.setText(t);
+        r.setId(id);
+        r.setTextColor(Color.WHITE);
+        return r;
+    }
+
+    private EditText campo(LinearLayout l, String dica, String valor, boolean secreto) {
+        EditText e = new EditText(this);
+        e.setHint(dica);
+        e.setHintTextColor(Color.parseColor("#777777"));
+        e.setTextColor(Color.WHITE);
+        e.setSingleLine(true);
+        e.setText(valor);
+        e.setInputType(secreto
+                ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        l.addView(e);
+        return e;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+}

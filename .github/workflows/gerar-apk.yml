@@ -1,0 +1,44 @@
+name: Gerar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Compilar
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Renomear
+        run: cp app/build/outputs/apk/debug/app-debug.apk CleitinAI.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CleitinAI-apk
+          path: CleitinAI.apk
+
+      - name: Publicar na página de releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" CleitinAI.apk \
+            --title "CleitinAI v0.1 (build ${{ github.run_number }})" \
+            --notes "Baixe o CleitinAI.apk abaixo e instale no celular." \
+            --latest

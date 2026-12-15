@@ -1,0 +1,714 @@
+package com.cleitin.ai;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.SystemClock;
+import android.provider.AlarmClock;
+import android.provider.ContactsContract;
+import android.provider.Settings;
+import android.view.KeyEvent;
+
+import java.net.URLEncoder;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Comandos rápidos, sem IA. {@link #tentar} devolve a resposta para mostrar/falar,
+ * ou null quando o pedido não é um comando conhecido (aí ele vai para o agente).
+ */
+public class Regras {
+
+    private final Activity act;
+    private String original;   // pedido como foi escrito (NFC, espaços normalizados)
+    private String texto;      // minúsculo e sem acento, mesmo tamanho de `original`
+
+    public Regras(Activity act) { this.act = act; }
+
+    // ================================================================ normalização
+    public static String semAcento(String s) {
+        String nfd = Normalizer.normalize(s, Normalizer.Form.NFD);
+        return nfd.replaceAll("\\p{M}+", "");
+    }
+
+    public static String normalizar(String s) {
+        return semAcento(s).toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+    }
+
+    private void preparar(String comando) {
+        String o = Normalizer.normalize(comando, Normalizer.Form.NFC).replaceAll("\\s+", " ").trim();
+        o = o.replaceAll("[.!?]+$", "").trim();
+        String t = semAcento(o).toLowerCase(Locale.ROOT);
+        if (t.length() != o.length()) { // por segurança: sem mapeamento de posições
+            original = t;
+        } else {
+            original = o;
+        }
+        texto = t;
+    }
+
+    /** Trecho do grupo no texto ORIGINAL (mantém acentos e maiúsculas). */
+    private String trecho(Matcher m, String grupo) {
+        int ini = m.start(grupo), fim = m.end(grupo);
+        if (ini < 0) return "";
+        return original.substring(ini, fim).trim();
+    }
+
+    private static Pattern p(String regex) { return Pattern.compile(regex); }
+
+    // ================================================================ entrada
+    public String tentar(String comando) {
+        preparar(comando);
+        if (texto.isEmpty()) return null;
+        String r;
+        if ((r = ajuda()) != null) return r;
+        if ((r = basicos()) != null) return r;
+        if ((r = lanterna()) != null) return r;
+        if ((r = midia()) != null) return r;
+        if ((r = volume()) != null) return r;
+        if ((r = brilho()) != null) return r;
+        if ((r = alarme()) != null) return r;
+        if ((r = timer()) != null) return r;
+        if ((r = whatsapp()) != null) return r;
+        if ((r = ligacao()) != null) return r;
+        if ((r = youtube()) != null) return r;
+        if ((r = maps()) != null) return r;
+        if ((r = google()) != null) return r;
+        if ((r = recurso()) != null) return r;
+        if ((r = configuracoes()) != null) return r;
+        if ((r = abrirApp()) != null) return r;
+        return null;
+    }
+
+    // ================================================================ ajuda
+    private static final Pattern AJUDA = p("^(o que (voce|vc|tu) (sabe|consegue|pode) fazer|o que (voce|vc) faz|"
+            + "quais (sao )?(os )?(seus )?comandos|comandos|ajuda|help|me ajuda)$");
+
+    public static final String TEXTO_AJUDA =
+            "Sei fazer na hora, sem IA:\n"
+            + "• Apps: \"abre o WhatsApp\", \"abrir calculadora\"\n"
+            + "• Configurações: \"Wi-Fi\", \"vai em bateria\", \"sobre o telefone\"\n"
+            + "• Lanterna: \"liga a lanterna\"\n"
+            + "• Volume: \"volume 7\", \"volume 50%\", \"volume no máximo\"\n"
+            + "• Brilho: \"brilho 50%\", \"brilho no máximo\"\n"
+            + "• Mídia: \"pausa\", \"continua\", \"próxima\", \"anterior\"\n"
+            + "• Alarme e timer: \"me acorda às 7\", \"timer de 5 minutos\"\n"
+            + "• Ligação: \"liga para Maria\" (abre o discador)\n"
+            + "• WhatsApp: \"manda mensagem para Maria dizendo chego já\" (você toca em enviar)\n"
+            + "• Pesquisas: \"pesquisa lofi no YouTube\", \"pesquisa clima amanhã\"\n"
+            + "• Maps: \"navega até a rodoviária\", \"onde fica o shopping\"\n"
+            + "• Básico: voltar, início, recentes, notificações, bloquear tela, tirar print\n"
+            + "Outros pedidos vão para o modo agente (se você ligar um cérebro nas configurações).";
+
+    private String ajuda() { return AJUDA.matcher(texto).matches() ? TEXTO_AJUDA : null; }
+
+    // ================================================================ básicos (serviço)
+    private String basicos() {
+        String t = texto;
+        if (t.matches("^(voltar|volta|volte)$")) return global("voltar");
+        if (t.matches("^(inicio|home|tela inicial|vai para (a )?tela inicial|ir para (a )?tela inicial|vai pro inicio)$"))
+            return global("inicio");
+        if (t.matches("^((abre |abrir |mostra |mostrar )?(os )?(apps )?recentes)$")) return global("recentes");
+        if (t.matches("^((abre |abrir |mostra |mostrar |puxa )?(as )?notificacoes)$")) return global("notificacoes");
+        if (t.matches("^((abre |abrir )?(os )?(ajustes|atalhos) rapidos)$")) return global("rapidos");
+        if (t.matches("^(bloquear|bloqueia|bloqueie|trava|travar|apaga|apagar|desliga) (a )?tela$")) return global("bloquear");
+        if (t.matches("^(tira|tirar|tire|bate|bater) (um |uma )?(print|captura( de tela)?|screenshot)$")) return global("print");
+        return null;
+    }
+
+    private String global(String qual) {
+        CleitinService s = CleitinService.get();
+        if (s == null) return "Para isso preciso do serviço de acessibilidade ligado (toque em \"Ativar acessibilidade\").";
+        switch (qual) {
+            case "voltar": s.voltar(); return "Voltei.";
+            case "inicio": s.inicio(); return "Fui para a tela inicial.";
+            case "recentes": s.recentes(); return "Apps recentes.";
+            case "notificacoes": s.notificacoes(); return "Abri as notificações.";
+            case "rapidos": s.ajustesRapidos(); return "Abri os ajustes rápidos.";
+            case "bloquear": return s.bloquearTela() ? "Tela bloqueada." : "Não consegui bloquear a tela neste Android.";
+            case "print":
+                act.moveTaskToBack(true);
+                SystemClock.sleep(700);
+                return s.tirarPrint() ? "Print salvo na galeria." : "Não consegui tirar o print.";
+        }
+        return null;
+    }
+
+    // ================================================================ lanterna
+    private static final Pattern LANTERNA = p("^(?<v>liga|ligar|ligue|acende|acender|acenda|ativa|ativar|desliga|desligar|"
+            + "desligue|apaga|apagar|apague|desativa|desativar) (a )?lanterna$");
+
+    private String lanterna() {
+        Matcher m = LANTERNA.matcher(texto);
+        if (!m.matches()) return null;
+        boolean ligar = !m.group("v").startsWith("des") && !m.group("v").startsWith("apag");
+        try {
+            CameraManager cm = (CameraManager) act.getSystemService(Context.CAMERA_SERVICE);
+            for (String id : cm.getCameraIdList()) {
+                Boolean flash = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (flash != null && flash) {
+                    cm.setTorchMode(id, ligar);
+                    return ligar ? "Lanterna ligada." : "Lanterna desligada.";
+                }
+            }
+            return "Não achei flash neste celular.";
+        } catch (Exception e) {
+            return "Não consegui mexer na lanterna: " + e.getMessage();
+        }
+    }
+
+    // ================================================================ mídia
+    private static final Pattern PAUSAR = p("^(pausa|pausar|pause)( (a|o) (musica|video|midia|podcast|audio))?$");
+    private static final Pattern CONTINUAR = p("^(continua|continuar|continue|retoma|retomar|despausa|despausar|play|"
+            + "da play|solta (a|o) (musica|som))( (a|o) (musica|video|midia|podcast|audio))?$");
+    private static final Pattern PROXIMA = p("^((proxima|proximo|pula|pular|pule|avanca|avancar)"
+            + "( (a |essa |esta )?(musica|faixa|video|episodio))?|(musica|faixa) seguinte)$");
+    private static final Pattern ANTERIOR = p("^(anterior|(a )?(musica|faixa) anterior|volta(r)? (a |uma )?(musica|faixa))$");
+
+    private String midia() {
+        int tecla;
+        String msg;
+        if (PAUSAR.matcher(texto).matches()) { tecla = KeyEvent.KEYCODE_MEDIA_PAUSE; msg = "Mídia pausada."; }
+        else if (CONTINUAR.matcher(texto).matches()) { tecla = KeyEvent.KEYCODE_MEDIA_PLAY; msg = "Mídia tocando."; }
+        else if (PROXIMA.matcher(texto).matches()) { tecla = KeyEvent.KEYCODE_MEDIA_NEXT; msg = "Próxima faixa."; }
+        else if (ANTERIOR.matcher(texto).matches()) { tecla = KeyEvent.KEYCODE_MEDIA_PREVIOUS; msg = "Faixa anterior."; }
+        else return null;
+        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, tecla));
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, tecla));
+        return msg;
+    }
+
+    // ================================================================ números
+    private static final Map<String, Integer> NUMEROS = new HashMap<>();
+    static {
+        String[] n = {"zero", "um", "dois", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez",
+                "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove", "vinte"};
+        for (int i = 0; i < n.length; i++) NUMEROS.put(n[i], i);
+        NUMEROS.put("uma", 1); NUMEROS.put("duas", 2); NUMEROS.put("catorze", 14);
+        NUMEROS.put("trinta", 30); NUMEROS.put("quarenta", 40); NUMEROS.put("cinquenta", 50);
+        NUMEROS.put("sessenta", 60); NUMEROS.put("setenta", 70); NUMEROS.put("oitenta", 80);
+        NUMEROS.put("noventa", 90); NUMEROS.put("cem", 100);
+    }
+
+    static Integer numero(String s) {
+        s = s.trim();
+        if (s.matches("\\d{1,4}")) return Integer.parseInt(s);
+        int total = 0;
+        boolean achou = false;
+        for (String parte : s.split(" ")) {
+            if (parte.equals("e") || parte.isEmpty()) continue;
+            Integer v = NUMEROS.get(parte);
+            if (v == null) return null;
+            total += v;
+            achou = true;
+        }
+        return achou ? total : null;
+    }
+
+    // ================================================================ volume e brilho
+    private static final String AJUSTE = "((coloca|colocar|coloque|poe|por|ponha|deixa|deixar|deixe|muda|mudar|mude|ajusta|"
+            + "ajustar|ajuste|bota|botar) )?(o )?";
+    private static final Pattern VOLUME_NUM = p("^" + AJUSTE + "volume( (em|no|na|para|pra|a))? (?<v>\\d{1,3}|[a-z]+( e [a-z]+)?)"
+            + " ?(?<pct>%|por cento|porcento)?$");
+    private static final Pattern VOLUME_PAL = p("^" + AJUSTE + "volume( (no|na|em|para|pra))? (?<p>maximo|max|total|talo|minimo|"
+            + "min|mudo|zero|metade|medio)$");
+    private static final Pattern VOLUME_REL = p("^(?<d>aumenta|aumentar|aumente|sobe|subir|suba|diminui|diminuir|diminua|abaixa|"
+            + "abaixar|abaixe|baixa|baixar) (o )?(volume|som)( (?<n>\\d{1,2}|[a-z]+))?( vezes)?$");
+
+    private String volume() {
+        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int nivel;
+        Matcher m;
+        if ((m = VOLUME_PAL.matcher(texto)).matches()) {
+            String pal = m.group("p");
+            if (pal.startsWith("max") || pal.equals("total") || pal.equals("talo")) nivel = max;
+            else if (pal.equals("metade") || pal.equals("medio")) nivel = Math.round(max / 2f);
+            else nivel = 0;
+        } else if ((m = VOLUME_NUM.matcher(texto)).matches()) {
+            Integer v = numero(m.group("v"));
+            if (v == null) return null;
+            if (m.group("pct") != null || v > max) {
+                if (v > 100) return "O volume vai de 0 a 100% (ou do nível 0 ao " + max + ").";
+                nivel = Math.round(v * max / 100f);
+            } else {
+                nivel = v;
+            }
+        } else if ((m = VOLUME_REL.matcher(texto)).matches()) {
+            Integer n = m.group("n") == null ? Integer.valueOf(1) : numero(m.group("n"));
+            if (n == null) return null;
+            boolean sobe = m.group("d").startsWith("aument") || m.group("d").startsWith("sob") || m.group("d").startsWith("sub");
+            nivel = am.getStreamVolume(AudioManager.STREAM_MUSIC) + (sobe ? n : -n);
+        } else {
+            return null;
+        }
+        nivel = Math.max(0, Math.min(max, nivel));
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, nivel, AudioManager.FLAG_SHOW_UI);
+        return "Volume de mídia no nível " + nivel + " de " + max + ".";
+    }
+
+    private static final Pattern BRILHO_NUM = p("^" + AJUSTE + "brilho( (em|no|na|para|pra|a))? (?<v>\\d{1,3}|[a-z]+( e [a-z]+)?)"
+            + " ?(%|por cento|porcento)?$");
+    private static final Pattern BRILHO_PAL = p("^" + AJUSTE + "brilho( (no|na|em|para|pra))? (?<p>maximo|max|total|todo|minimo|"
+            + "min|metade|medio)$");
+    private static final Pattern BRILHO_REL = p("^(?<d>aumenta|aumentar|aumente|sobe|subir|suba|diminui|diminuir|diminua|abaixa|"
+            + "abaixar|abaixe|baixa|baixar) (o )?brilho( um pouco)?$");
+
+    private String brilho() {
+        Integer pct = null;
+        Matcher m;
+        if ((m = BRILHO_PAL.matcher(texto)).matches()) {
+            String pal = m.group("p");
+            pct = pal.startsWith("max") || pal.equals("total") || pal.equals("todo") ? 100
+                    : (pal.equals("metade") || pal.equals("medio") ? 50 : 0);
+        } else if ((m = BRILHO_NUM.matcher(texto)).matches()) {
+            pct = numero(m.group("v"));
+            if (pct == null) return null;
+            if (pct > 100) return "O brilho vai de 0 a 100%.";
+        } else if ((m = BRILHO_REL.matcher(texto)).matches()) {
+            int atual = Settings.System.getInt(act.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
+            boolean sobe = m.group("d").startsWith("aument") || m.group("d").startsWith("sob") || m.group("d").startsWith("sub");
+            pct = Math.round(atual * 100f / 255f) + (sobe ? 20 : -20);
+        } else {
+            return null;
+        }
+        if (!Settings.System.canWrite(act)) {
+            Intent i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + act.getPackageName()));
+            abrir(i);
+            return "Para mudar o brilho, ative \"Permitir modificação das configurações do sistema\" para o CleitinAI "
+                    + "e repita o pedido.";
+        }
+        pct = Math.max(0, Math.min(100, pct));
+        int valor = Math.max(1, Math.round(pct * 255f / 100f));
+        Settings.System.putInt(act.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+        Settings.System.putInt(act.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, valor);
+        return "Brilho em " + pct + "% (brilho automático desligado).";
+    }
+
+    // ================================================================ alarme e timer
+    private static final String CRIAR = "((cria|criar|crie|coloca|colocar|coloque|poe|por|ponha|define|definir|defina|programa|"
+            + "programar|marca|marcar|bota|botar|inicia|iniciar|comeca|comecar) )?(um |o )?";
+    private static final Pattern ALARME = p("^" + CRIAR + "(alarme|despertador) ((para|pra|pras|as|a|de) )*(?<h>.+)$"
+            + "|^me acord(a|e|ar) ((as|a|para|pra|pras) )?(?<h2>.+)$");
+    private static final Pattern TIMER = p("^" + CRIAR + "(timer|temporizador|cronometro) ((de|para|pra|por|com) )?(?<d>.+)$");
+
+    /** "7", "7h", "6:30", "7h30", "7 e meia", "sete e quinze", "8 da noite", "meio dia" -> {h, m} */
+    static int[] hora(String s) {
+        String t = s.trim();
+        String periodo = null;
+        Matcher mp = p("\\s*(da|de) (manha|tarde|noite|madrugada)$").matcher(t);
+        if (mp.find()) { periodo = mp.group(2); t = t.substring(0, mp.start()).trim(); }
+        t = t.replaceAll("\\s*(horas|hora|hrs|hr)$", "");
+        if (t.matches("meio[ -]?dia")) return new int[]{12, 0};
+        if (t.matches("meia[ -]?noite")) return new int[]{0, 0};
+        int h, min;
+        Matcher m = p("^(\\d{1,2})\\s*(:|h|\\s)\\s*(\\d{2})$").matcher(t);
+        Matcher m2 = p("^(\\d{1,2})\\s*h?$").matcher(t);
+        if (m.matches()) {
+            h = Integer.parseInt(m.group(1));
+            min = Integer.parseInt(m.group(3));
+        } else if (m2.matches()) {
+            h = Integer.parseInt(m2.group(1));
+            min = 0;
+        } else {
+            String[] partes = t.split(" e ");
+            int resto = 1;
+            Integer hh;
+            if (partes.length >= 2 && partes[0].equals("vinte") && numero(partes[1]) != null
+                    && numero(partes[1]) >= 1 && numero(partes[1]) <= 3) {
+                hh = 20 + numero(partes[1]);
+                resto = 2;
+            } else {
+                hh = numero(partes[0]);
+            }
+            if (hh == null) return null;
+            h = hh;
+            StringBuilder r = new StringBuilder();
+            for (int i = resto; i < partes.length; i++) {
+                if (r.length() > 0) r.append(" e ");
+                r.append(partes[i]);
+            }
+            String rs = r.toString();
+            if (rs.isEmpty()) min = 0;
+            else if (rs.equals("meia")) min = 30;
+            else {
+                Integer mm = numero(rs.replaceAll("\\s*minutos?$", ""));
+                if (mm == null) return null;
+                min = mm;
+            }
+        }
+        if (("tarde".equals(periodo) || "noite".equals(periodo)) && h < 12) h += 12;
+        if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+        return new int[]{h, min};
+    }
+
+    /** "5 minutos", "1 hora e 30 minutos", "meia hora", "dez segundos", "3" (minutos) -> segundos */
+    static Integer duracao(String s) {
+        String t = s.trim();
+        if (t.equals("meia hora")) return 1800;
+        if (t.matches("\\d{1,3}")) return Integer.parseInt(t) * 60;
+        Matcher m = p("(\\d+|[a-z]+( e [a-z]+)?)\\s*(horas|hora|h|minutos|minuto|mins|min|segundos|segundo|segs|seg|s)\\b").matcher(t);
+        int total = 0;
+        boolean achou = false;
+        while (m.find()) {
+            Integer n = numero(m.group(1));
+            if (n == null) return null;
+            String u = m.group(3);
+            int mult = u.startsWith("h") ? 3600 : (u.startsWith("m") ? 60 : 1);
+            total += n * mult;
+            achou = true;
+        }
+        return achou && total > 0 ? total : null;
+    }
+
+    private String alarme() {
+        Matcher m = ALARME.matcher(texto);
+        if (!m.matches()) return null;
+        String h = m.group("h") != null ? m.group("h") : m.group("h2");
+        int[] hm = hora(h);
+        if (hm == null) return "Não entendi o horário. Exemplo: \"alarme para 6:30\".";
+        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hm[0])
+                .putExtra(AlarmClock.EXTRA_MINUTES, hm[1])
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        if (!abrir(i)) return "Não achei um app de relógio para criar o alarme.";
+        return String.format(Locale.ROOT, "Alarme criado para %02d:%02d.", hm[0], hm[1]);
+    }
+
+    private String timer() {
+        Matcher m = TIMER.matcher(texto);
+        if (!m.matches()) return null;
+        Integer seg = duracao(m.group("d"));
+        if (seg == null) return "Não entendi a duração. Exemplo: \"timer de 5 minutos\".";
+        Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, seg)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        if (!abrir(i)) return "Não achei um app de relógio para o timer.";
+        int h = seg / 3600, mi = (seg % 3600) / 60, s = seg % 60;
+        StringBuilder sb = new StringBuilder("Timer de");
+        if (h > 0) sb.append(' ').append(h).append(" h");
+        if (mi > 0) sb.append(' ').append(mi).append(" min");
+        if (s > 0) sb.append(' ').append(s).append(" s");
+        return sb.append(" iniciado.").toString();
+    }
+
+    // ================================================================ contatos
+    /** [nome, número] do contato, ou null. Se precisar de permissão, pede e devolve null com aviso em `avisoContato`. */
+    private String avisoContato;
+
+    private String[] contato(String alvo) {
+        avisoContato = null;
+        String digitos = alvo.replaceAll("\\D", "");
+        if (digitos.length() >= 8 && !normalizar(alvo).matches(".*[a-z].*")) return new String[]{alvo, alvo};
+        if (act.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            act.requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 10);
+            avisoContato = "Preciso da permissão de contatos. Toque em Permitir e repita o pedido.";
+            return null;
+        }
+        String[] pedidas = normalizar(alvo).split(" ");
+        List<String[]> achados = new ArrayList<>();
+        Cursor c = act.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null);
+        if (c != null) {
+            List<String> vistos = new ArrayList<>();
+            while (c.moveToNext()) {
+                String nome = c.getString(0), num = c.getString(1);
+                if (nome == null || num == null) continue;
+                String[] pal = normalizar(nome).split(" ");
+                boolean ok = true;
+                for (String pp : pedidas) {
+                    boolean tem = false;
+                    for (String pc : pal) if (pc.startsWith(pp)) { tem = true; break; }
+                    if (!tem) { ok = false; break; }
+                }
+                String d = num.replaceAll("\\D", "");
+                if (ok && !vistos.contains(d)) { vistos.add(d); achados.add(new String[]{nome, num}); }
+            }
+            c.close();
+        }
+        if (achados.isEmpty()) { avisoContato = "Não achei \"" + alvo + "\" nos contatos."; return null; }
+        if (achados.size() > 1) {
+            // se um nome bate exatamente, usa ele
+            for (String[] a : achados) if (normalizar(a[0]).equals(normalizar(alvo))) return a;
+            StringBuilder sb = new StringBuilder("Achei mais de um contato: ");
+            for (int i = 0; i < Math.min(4, achados.size()); i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(achados.get(i)[0]);
+            }
+            avisoContato = sb.append(". Diga o nome completo.").toString();
+            return null;
+        }
+        return achados.get(0);
+    }
+
+    // ================================================================ ligação
+    private static final Pattern LIGACAO = p("^(?<v>liga|ligar|ligue|telefona|telefonar|telefone|disca|discar|"
+            + "faz uma ligacao|fazer uma ligacao|faca uma ligacao) (?<prep>(para|pra|pro|pros|pras|ao) )?(o |a )?(?<alvo>.+)$");
+
+    private String ligacao() {
+        Matcher m = LIGACAO.matcher(texto);
+        if (!m.matches()) return null;
+        if (m.group("prep") == null && !m.group("alvo").matches(".*\\d{4}.*") && m.group("v").startsWith("lig")) return null;
+        String[] c = contato(trecho(m, "alvo"));
+        if (c == null) return avisoContato;
+        String tel = c[1].replaceAll("[^\\d+]", "");
+        abrir(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(tel))));
+        return "Abri o discador com o número de " + c[0] + ". Toque em ligar.";
+    }
+
+    // ================================================================ WhatsApp
+    private static final Pattern WHATSAPP = p("^(manda|mandar|mande|envia|enviar|envie|escreve|escrever|escreva) (uma |um )?"
+            + "(mensagem|msg|zap|whats|whatsapp|wpp|recado) ((no|pelo) (whatsapp|zap|whats|wpp) )?(para|pra|pro|ao|a) "
+            + "(?<alvo>.+?)( ?:| dizendo| falando| escrito| com o texto| que) (?<msg>.+)$");
+
+    private String whatsapp() {
+        Matcher m = WHATSAPP.matcher(texto);
+        if (!m.matches()) return null;
+        String[] c = contato(trecho(m, "alvo"));
+        if (c == null) return avisoContato;
+        String num = c[1].replaceAll("\\D", "");
+        if ((num.length() == 10 || num.length() == 11) && !num.startsWith("55")) num = "55" + num;
+        String url = "https://wa.me/" + num + "?text=" + Uri.encode(trecho(m, "msg"));
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        if (instalado("com.whatsapp")) i.setPackage("com.whatsapp");
+        abrir(i);
+        return "Abri a conversa com " + c[0] + " com a mensagem pronta. Confira e toque em enviar.";
+    }
+
+    // ================================================================ pesquisas e Maps
+    private static final String BUSCA = "(pesquisa|pesquisar|pesquise|procura|procurar|procure|busca|buscar|busque)";
+    private static final Pattern YOUTUBE = p("^(" + BUSCA + "|toca|tocar|toque|coloca|colocar|coloque|bota|botar|poe|assistir|ver) "
+            + "(o |a )?(?<q>.+?) no (youtube|yt)$|^(" + BUSCA + " no (youtube|yt)|youtube|yt) (?<q2>.+)$");
+    private static final Pattern GOOGLE = p("^(" + BUSCA + "|googla|googlar|joga no google) (no google )?(sobre |por )?(?<q>.+?)( no google)?$"
+            + "|^google (?<q2>.+)$");
+    private static final Pattern NAVEGAR = p("^(navega|navegar|navegue|me leva|me leve|tracar rota|traca rota|rota|como (eu )?chego|"
+            + "como chegar) (ate|para|pra|pro|em|no|na|a|ao) ((o|a|os|as) )?(?<d>.+)$");
+    private static final Pattern MAPA = p("^(onde fica|onde e|cade|mostra no mapa|mostrar no mapa) ((o|a|os|as) )?(?<q>.+)$");
+
+    private String grupo(Matcher m, String a, String b) {
+        return m.start(a) >= 0 ? trecho(m, a) : trecho(m, b);
+    }
+
+    private String youtube() {
+        Matcher m = YOUTUBE.matcher(texto);
+        if (!m.matches()) return null;
+        String q = grupo(m, "q", "q2");
+        Intent i = new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://www.youtube.com/results?search_query=" + enc(q)));
+        if (instalado("com.google.android.youtube")) i.setPackage("com.google.android.youtube");
+        abrir(i);
+        return "Pesquisando \"" + q + "\" no YouTube.";
+    }
+
+    private String google() {
+        Matcher m = GOOGLE.matcher(texto);
+        if (!m.matches()) return null;
+        String q = grupo(m, "q", "q2");
+        Intent i = new Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q);
+        if (!abrir(i)) abrir(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + enc(q))));
+        return "Pesquisando \"" + q + "\" no Google.";
+    }
+
+    private String maps() {
+        Matcher m = NAVEGAR.matcher(texto);
+        if (m.matches()) {
+            String d = trecho(m, "d");
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(d)));
+            if (instalado("com.google.android.apps.maps")) i.setPackage("com.google.android.apps.maps");
+            abrir(i);
+            return "Navegando até " + d + ".";
+        }
+        m = MAPA.matcher(texto);
+        if (m.matches()) {
+            String q = trecho(m, "q");
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(q)));
+            abrir(i);
+            return "Mostrando " + q + " no mapa.";
+        }
+        return null;
+    }
+
+    // ================================================================ recursos (painéis)
+    private static final Pattern RECURSO = p("^(?<v>liga|ligar|ligue|ativa|ativar|ative|habilita|habilitar|desliga|desligar|"
+            + "desligue|desativa|desativar|desative|desabilita|desabilitar) (o |a |os )?(?<r>.+)$");
+
+    private String recurso() {
+        Matcher m = RECURSO.matcher(texto);
+        if (!m.matches()) return null;
+        String r = m.group("r").replaceAll(" (do celular|do telefone|por favor|pfv)$", "");
+        String acao;
+        String nome;
+        if (r.matches("wi-?fi|wi fi|wireless")) {
+            nome = "Wi-Fi";
+            acao = Build.VERSION.SDK_INT >= 29 ? Settings.Panel.ACTION_WIFI : Settings.ACTION_WIFI_SETTINGS;
+        } else if (r.matches("internet|dados( moveis)?")) {
+            nome = "internet";
+            acao = Build.VERSION.SDK_INT >= 29 ? Settings.Panel.ACTION_INTERNET_CONNECTIVITY : Settings.ACTION_DATA_ROAMING_SETTINGS;
+        } else if (r.matches("bluetooth|blutu")) {
+            nome = "Bluetooth";
+            acao = Settings.ACTION_BLUETOOTH_SETTINGS;
+        } else if (r.matches("nfc")) {
+            nome = "NFC";
+            acao = Build.VERSION.SDK_INT >= 29 ? Settings.Panel.ACTION_NFC : Settings.ACTION_NFC_SETTINGS;
+        } else if (r.matches("modo (de )?aviao|aviao")) {
+            nome = "modo avião";
+            acao = Settings.ACTION_AIRPLANE_MODE_SETTINGS;
+        } else if (r.matches("localizacao|gps")) {
+            nome = "localização";
+            acao = Settings.ACTION_LOCATION_SOURCE_SETTINGS;
+        } else if (r.matches("modo escuro|tema escuro|dark mode|modo noturno")) {
+            nome = "modo escuro";
+            acao = Settings.ACTION_DISPLAY_SETTINGS;
+        } else if (r.matches("(modo )?nao perturbe|(modo )?nao perturbar")) {
+            nome = "não perturbe";
+            acao = "android.settings.ZEN_MODE_SETTINGS";
+        } else if (r.matches("roteador|hotspot|ponto de acesso")) {
+            nome = "roteador";
+            acao = "android.settings.TETHER_SETTINGS";
+        } else if (r.matches("rotacao( automatica)?|girar (a )?tela")) {
+            CleitinService s = CleitinService.get();
+            if (s != null) { s.ajustesRapidos(); return "Abri os ajustes rápidos: toque em \"Rotação automática\"."; }
+            nome = "rotação";
+            acao = Settings.ACTION_DISPLAY_SETTINGS;
+        } else {
+            return null;
+        }
+        abrir(new Intent(acao));
+        return "Abri " + nome + ": o Android não deixa apps ligarem isso sozinhos, então toque no botão para "
+                + (m.group("v").startsWith("des") ? "desligar." : "ligar.");
+    }
+
+    // ================================================================ configurações
+    private static final LinkedHashMap<String, String> TOPICOS = new LinkedHashMap<>();
+    static {
+        TOPICOS.put("wi-?fi|wi fi", Settings.ACTION_WIFI_SETTINGS);
+        TOPICOS.put("bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS);
+        TOPICOS.put("bateria|energia", Intent.ACTION_POWER_USAGE_SUMMARY);
+        TOPICOS.put("tela|display", Settings.ACTION_DISPLAY_SETTINGS);
+        TOPICOS.put("sons?( e vibracao)?|toques?", Settings.ACTION_SOUND_SETTINGS);
+        TOPICOS.put("localizacao|gps", Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+        TOPICOS.put("conexoes|redes?", Settings.ACTION_WIRELESS_SETTINGS);
+        TOPICOS.put("modo (de )?aviao", Settings.ACTION_AIRPLANE_MODE_SETTINGS);
+        TOPICOS.put("dados moveis|uso de dados", Settings.ACTION_DATA_ROAMING_SETTINGS);
+        TOPICOS.put("notificacoes", "android.settings.NOTIFICATION_SETTINGS");
+        TOPICOS.put("aplicativos|apps", Settings.ACTION_APPLICATION_SETTINGS);
+        TOPICOS.put("armazenamento|memoria", Settings.ACTION_INTERNAL_STORAGE_SETTINGS);
+        TOPICOS.put("data e hora|data|hora", Settings.ACTION_DATE_SETTINGS);
+        TOPICOS.put("idiomas?( e teclado)?|teclado", Settings.ACTION_LOCALE_SETTINGS);
+        TOPICOS.put("seguranca", Settings.ACTION_SECURITY_SETTINGS);
+        TOPICOS.put("privacidade", Settings.ACTION_PRIVACY_SETTINGS);
+        TOPICOS.put("acessibilidade", Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        TOPICOS.put("sobre o (telefone|celular|aparelho)|informacoes do (telefone|celular)", Settings.ACTION_DEVICE_INFO_SETTINGS);
+        TOPICOS.put("nfc( e pagamentos?)?|pagamentos?", Settings.ACTION_NFC_SETTINGS);
+        TOPICOS.put("opcoes do desenvolvedor|desenvolvedor", Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
+        TOPICOS.put("contas|contas e backup|sincronizacao", Settings.ACTION_SYNC_SETTINGS);
+        TOPICOS.put("papel de parede", "android.settings.WALLPAPER_SETTINGS");
+        TOPICOS.put("configuracoes|config|ajustes", Settings.ACTION_SETTINGS);
+    }
+
+    private static final Pattern IR = p("^((abre|abrir|abra|vai|va|vamos|ir|entra|entrar|entre|acessa|acessar|mostra|mostrar)"
+            + "( (as|os|a|o))?( (configuracoes|config|ajustes) e (vai|va|entra|entre|abre|abra))?"
+            + "( (em|no|na|nos|nas|para|pra|pro|a|o|as|os))? )?"
+            + "((a )?(tela|configuracoes|configuracao|config|ajustes|parte) (de|do|da|dos|das) )?(?<alvo>.+)$");
+
+    private String configuracoes() {
+        Matcher m = IR.matcher(texto);
+        if (!m.matches()) return null;
+        String alvo = m.group("alvo").trim();
+        for (Map.Entry<String, String> e : TOPICOS.entrySet()) {
+            if (alvo.matches(e.getKey())) {
+                if (!abrir(new Intent(e.getValue()))) abrir(new Intent(Settings.ACTION_SETTINGS));
+                String nome = alvo.equals("configuracoes") || alvo.equals("config") || alvo.equals("ajustes")
+                        ? "as configurações" : "as configurações de " + trecho(m, "alvo");
+                return "Abrindo " + nome + ".";
+            }
+        }
+        return null;
+    }
+
+    // ================================================================ abrir app
+    private static final Pattern ABRIR = p("^(abre|abrir|abra|abri|inicia|iniciar|inicie|executa|executar|roda|rodar) "
+            + "(o |a |os |as )?(app |aplicativo )?(?<alvo>.+)$");
+
+    private String abrirApp() {
+        Matcher m = ABRIR.matcher(texto);
+        if (!m.matches()) return null;
+        String alvo = m.group("alvo").trim();
+        String[] app = acharApp(alvo);
+        if (app == null) return null; // pode ser pedido composto: vai para o agente
+        Intent i = act.getPackageManager().getLaunchIntentForPackage(app[1]);
+        if (i == null) return null;
+        abrir(i);
+        return "Abrindo " + app[0] + ".";
+    }
+
+    /** {nome visível, pacote} do app instalado cujo nome bate com o pedido. */
+    public static String[] acharAppNoCelular(Context ctx, String nomePedido) {
+        PackageManager pm = ctx.getPackageManager();
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> lista = pm.queryIntentActivities(i, 0);
+        String alvo = normalizar(nomePedido);
+        String compacto = alvo.replaceAll("[^a-z0-9]", "");
+        String[] comeco = null, contem = null;
+        for (ResolveInfo ri : lista) {
+            String rotulo = String.valueOf(ri.loadLabel(pm));
+            String pacote = ri.activityInfo.packageName;
+            String n = normalizar(rotulo);
+            String nc = n.replaceAll("[^a-z0-9]", "");
+            if (n.equals(alvo) || nc.equals(compacto)) return new String[]{rotulo, pacote};
+            if (comeco == null && n.startsWith(alvo + " ")) comeco = new String[]{rotulo, pacote};
+            if (contem == null && compacto.length() >= 4 && nc.contains(compacto)) contem = new String[]{rotulo, pacote};
+        }
+        return comeco != null ? comeco : contem;
+    }
+
+    private String[] acharApp(String alvo) { return acharAppNoCelular(act, alvo); }
+
+    // ================================================================ utilitários
+    private boolean abrir(Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            act.startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    private boolean instalado(String pacote) {
+        try {
+            act.getPackageManager().getPackageInfo(pacote, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static String enc(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (Exception e) {
+            return s;
+        }
+    }
+}

@@ -1,0 +1,279 @@
+package com.cleitin.ai;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.DisplayMetrics;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Serviço de acessibilidade: são os "olhos e mãos" do Cleitin dentro do celular.
+ * Ele lê a tela (árvore de elementos) e toca, digita e rola. Só age quando o app manda.
+ */
+public class CleitinService extends AccessibilityService {
+
+    private static volatile CleitinService instancia;
+
+    public static CleitinService get() { return instancia; }
+
+    public static boolean ativo() { return instancia != null; }
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        instancia = this;
+    }
+
+    @Override
+    public boolean onUnbind(android.content.Intent intent) {
+        instancia = null;
+        return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onDestroy() {
+        instancia = null;
+        super.onDestroy();
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) { /* não precisa reagir a eventos */ }
+
+    @Override
+    public void onInterrupt() { }
+
+    // ================================================================ leitura da tela
+    /** Um item da tela que o agente pode usar. */
+    public static class Elemento {
+        public int numero;
+        public String rotulo;
+        public String classe;
+        public boolean clicavel, editavel, rolavel, marcado, checavel, senha;
+        public Rect caixa = new Rect();
+        public AccessibilityNodeInfo no;
+
+        public int cx() { return caixa.centerX(); }
+        public int cy() { return caixa.centerY(); }
+    }
+
+    /** A tela atual: itens com número (tocáveis/digitáveis) e textos só de leitura. */
+    public static class Tela {
+        public String pacote = "";
+        public List<Elemento> itens = new ArrayList<>();
+        public List<String> textos = new ArrayList<>();
+        public boolean rolavel = false;
+
+        public String assinatura() {
+            StringBuilder sb = new StringBuilder(pacote);
+            for (Elemento e : itens) sb.append('|').append(e.rotulo);
+            for (String t : textos) sb.append('|').append(t);
+            return sb.toString();
+        }
+    }
+
+    public String pacoteAtual() {
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        if (raiz == null || raiz.getPackageName() == null) return "";
+        return raiz.getPackageName().toString();
+    }
+
+    public Tela lerTela() {
+        Tela tela = new Tela();
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        if (raiz == null) return tela;
+        if (raiz.getPackageName() != null) tela.pacote = raiz.getPackageName().toString();
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        Rect telaToda = new Rect(0, 0, dm.widthPixels, dm.heightPixels);
+        percorrer(raiz, tela, telaToda, 0);
+        for (int i = 0; i < tela.itens.size(); i++) tela.itens.get(i).numero = i;
+        return tela;
+    }
+
+    private void percorrer(AccessibilityNodeInfo no, Tela tela, Rect telaToda, int profundidade) {
+        if (no == null || profundidade > 40 || tela.itens.size() > 80) return;
+        if (!no.isVisibleToUser()) return;
+
+        Rect caixa = new Rect();
+        no.getBoundsInScreen(caixa);
+        if (!Rect.intersects(caixa, telaToda) || caixa.width() <= 1 || caixa.height() <= 1) return;
+
+        if (no.isScrollable()) tela.rolavel = true;
+
+        boolean clicavel = no.isClickable() || no.isLongClickable();
+        boolean editavel = no.isEditable();
+        boolean checavel = no.isCheckable();
+
+        if (clicavel || editavel || checavel) {
+            String rotulo = rotuloCompleto(no);
+            if (!rotulo.isEmpty() || editavel || checavel) {
+                Elemento e = new Elemento();
+                e.rotulo = rotulo.isEmpty() ? (editavel ? "(campo de texto)" : "(sem texto)") : rotulo;
+                e.classe = no.getClassName() == null ? "" : simples(no.getClassName().toString());
+                e.clicavel = clicavel;
+                e.editavel = editavel;
+                e.checavel = checavel;
+                e.marcado = no.isChecked();
+                e.senha = no.isPassword();
+                e.rolavel = no.isScrollable();
+                e.caixa = caixa;
+                e.no = no;
+                // contêiner gigante sem texto próprio (lista inteira) não entra
+                boolean gigante = caixa.width() * caixa.height() > telaToda.width() * telaToda.height() / 2;
+                if (!(gigante && textoProprio(no).isEmpty() && !editavel)) {
+                    tela.itens.add(e);
+                    // os filhos já foram resumidos no rótulo
+                    if (!rotulo.isEmpty()) return;
+                }
+            }
+        } else {
+            String t = textoProprio(no);
+            if (!t.isEmpty() && no.getChildCount() == 0 && tela.textos.size() < 40) {
+                if (!tela.textos.contains(t)) tela.textos.add(t);
+            }
+        }
+
+        for (int i = 0; i < no.getChildCount(); i++) {
+            percorrer(no.getChild(i), tela, telaToda, profundidade + 1);
+        }
+    }
+
+    /** Texto do próprio nó: text ou content-desc, o mais curto quando um contém o outro. */
+    static String textoProprio(AccessibilityNodeInfo no) {
+        String t = no.getText() == null ? "" : no.getText().toString().trim();
+        String d = no.getContentDescription() == null ? "" : no.getContentDescription().toString().trim();
+        t = t.replaceAll("\\s+", " ");
+        d = d.replaceAll("\\s+", " ");
+        if (t.isEmpty()) return d;
+        if (d.isEmpty()) return t;
+        if (t.contains(d)) return d;
+        if (d.contains(t)) return t;
+        return t + " / " + d;
+    }
+
+    /** Texto do nó + textos dos filhos que não são clicáveis (ex.: "Conexões / Wi-Fi • Bluetooth"). */
+    static String rotuloCompleto(AccessibilityNodeInfo no) {
+        List<String> partes = new ArrayList<>();
+        String proprio = textoProprio(no);
+        if (!proprio.isEmpty()) partes.add(proprio);
+        juntarFilhos(no, partes, 0);
+        String r = String.join(" / ", partes);
+        return r.length() > 120 ? r.substring(0, 120) + "…" : r;
+    }
+
+    private static void juntarFilhos(AccessibilityNodeInfo no, List<String> partes, int prof) {
+        if (prof > 6 || partes.size() >= 4) return;
+        for (int i = 0; i < no.getChildCount(); i++) {
+            AccessibilityNodeInfo f = no.getChild(i);
+            if (f == null || !f.isVisibleToUser()) continue;
+            if (f.isClickable() || f.isEditable()) continue;
+            String t = textoProprio(f);
+            if (!t.isEmpty() && !partes.contains(t)) partes.add(t);
+            juntarFilhos(f, partes, prof + 1);
+        }
+    }
+
+    private static String simples(String classe) {
+        int i = classe.lastIndexOf('.');
+        return i >= 0 ? classe.substring(i + 1) : classe;
+    }
+
+    // ================================================================ ações
+    public boolean tocar(Elemento e) {
+        AccessibilityNodeInfo alvo = e.no;
+        while (alvo != null && !alvo.isClickable()) alvo = alvo.getParent();
+        if (alvo != null && alvo.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        return tocarEm(e.cx(), e.cy());
+    }
+
+    public boolean tocarEm(int x, int y) {
+        Path p = new Path();
+        p.moveTo(x, y);
+        GestureDescription g = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, 60))
+                .build();
+        return dispatchGesture(g, null, null);
+    }
+
+    /** Escreve no campo (aceita acentos e emoji). Se `e` for null, usa o campo em foco. */
+    public boolean digitar(Elemento e, String texto) {
+        AccessibilityNodeInfo campo = e != null ? e.no : null;
+        if (campo == null || !campo.isEditable()) {
+            AccessibilityNodeInfo raiz = getRootInActiveWindow();
+            campo = raiz == null ? null : raiz.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        }
+        if (campo == null) return false;
+        if (!campo.isFocused()) campo.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, texto);
+        return campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    }
+
+    /** Aperta o "Enter"/"Pesquisar" do teclado no campo em foco (Android 11+). */
+    public boolean enter() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        AccessibilityNodeInfo campo = raiz == null ? null : raiz.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (campo == null) return false;
+        return campo.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+    }
+
+    /** "baixo" = ver mais itens abaixo; "cima" = voltar para cima. */
+    public boolean rolar(String direcao) {
+        boolean paraBaixo = !"cima".equals(direcao);
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        AccessibilityNodeInfo lista = raiz == null ? null : maiorRolavel(raiz, null, 0);
+        if (lista != null) {
+            int acao = paraBaixo ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                                 : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+            if (lista.performAction(acao)) return true;
+        }
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int x = dm.widthPixels / 2;
+        int alto = (int) (dm.heightPixels * 0.75), baixo = (int) (dm.heightPixels * 0.30);
+        Path p = new Path();
+        p.moveTo(x, paraBaixo ? alto : baixo);
+        p.lineTo(x, paraBaixo ? baixo : alto);
+        GestureDescription g = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, 350))
+                .build();
+        return dispatchGesture(g, null, null);
+    }
+
+    private AccessibilityNodeInfo maiorRolavel(AccessibilityNodeInfo no, AccessibilityNodeInfo melhor, int prof) {
+        if (no == null || prof > 40) return melhor;
+        if (no.isScrollable() && no.isVisibleToUser()) {
+            if (melhor == null || area(no) > area(melhor)) melhor = no;
+        }
+        for (int i = 0; i < no.getChildCount(); i++) melhor = maiorRolavel(no.getChild(i), melhor, prof + 1);
+        return melhor;
+    }
+
+    private static int area(AccessibilityNodeInfo n) {
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        return r.width() * r.height();
+    }
+
+    public boolean voltar() { return performGlobalAction(GLOBAL_ACTION_BACK); }
+    public boolean inicio() { return performGlobalAction(GLOBAL_ACTION_HOME); }
+    public boolean recentes() { return performGlobalAction(GLOBAL_ACTION_RECENTS); }
+    public boolean notificacoes() { return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); }
+    public boolean ajustesRapidos() { return performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS); }
+
+    public boolean bloquearTela() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+        return performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+    }
+
+    public boolean tirarPrint() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+        return performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
+    }
+}

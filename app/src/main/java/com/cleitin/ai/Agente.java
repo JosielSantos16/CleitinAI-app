@@ -1,0 +1,281 @@
+package com.cleitin.ai;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.SystemClock;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Modo agente: lê a tela, pergunta ao cérebro qual é a próxima ação, executa e repete.
+ * Nunca toca em botões de enviar/pagar/excluir e nunca digita em campo de senha: para e avisa.
+ */
+public class Agente {
+
+    public interface Ouvinte {
+        void progresso(String linha);
+        void fim(String resposta, String uso);
+    }
+
+    private static final Pattern SENSIVEL = Pattern.compile(
+            "(?i).*\\b(enviar|envia|send|pagar|pagamento|pague|comprar|compra|finalizar|excluir|exclui|apagar|apaga|"
+            + "deletar|delete|remover|desinstalar|confirmar|confirma|transferir|transferencia|pix|assinar|postar|publicar|"
+            + "pay|buy|confirm|remove|uninstall)\\b.*");
+
+    private static final String[] APPS_DE_MENSAGEM = {"com.whatsapp", "com.whatsapp.w4b", "org.telegram", "com.instagram",
+            "com.facebook.orca", "com.facebook.lite", "com.google.android.apps.messaging", "com.samsung.android.messaging",
+            "com.google.android.gm", "com.microsoft.office.outlook", "org.thoughtcrime.securesms", "com.discord",
+            "com.linkedin.android", "com.zhiliaoapp.musically"};
+
+    private static final String SISTEMA =
+            "Você é o CleitinAI, um agente que controla um celular Android tocando na tela por mim.\n"
+            + "A cada passo você recebe o pedido, o app aberto, as ações já feitas e a tela atual.\n"
+            + "Responda SOMENTE com um JSON de UMA ação, sem texto fora do JSON. Formatos:\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"tocar\", \"id\": 3}\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"digitar\", \"id\": 5, \"texto\": \"...\"}\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"deslizar\", \"direcao\": \"baixo\"}   (ou \"cima\")\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"abrir_app\", \"nome\": \"YouTube\"}\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"voltar\"}\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"inicio\"}\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"enter\"}   (tecla Enter/Pesquisar do teclado)\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"esperar\"}\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"concluido\", \"resposta\": \"resumo curto para o usuário\"}\n"
+            + "Regras:\n"
+            + "- Só toque em itens da lista \"Itens tocáveis\", pelo número entre colchetes. Nunca invente números.\n"
+            + "- Prefira o item cujo texto contém as palavras do pedido.\n"
+            + "- Se nada na tela tem a ver com o pedido, deslize para baixo antes de tocar em outra coisa.\n"
+            + "- Os \"Textos na tela\" são só de leitura: não dá para tocar neles.\n"
+            + "- Para abrir um app use abrir_app com o nome que aparece no celular.\n"
+            + "- Para digitar, use o id do campo de texto.\n"
+            + "- Se a tela não mudou depois de uma ação, tente algo diferente.\n"
+            + "- Quando terminar, ou se a tela já responde a pergunta, use concluido.\n"
+            + "Exemplo: pedido \"vai em Wi-Fi\" e a tela tem [2] \"Conexões / Wi-Fi • Bluetooth\" -> "
+            + "{\"pensamento\": \"O Wi-Fi fica em Conexões\", \"acao\": \"tocar\", \"id\": 2}";
+
+    private final Context ctx;
+    private final Cerebro cerebro;
+    private final int maxPassos;
+    private volatile boolean parar = false;
+
+    public Agente(Context ctx, Cerebro cerebro, int maxPassos) {
+        this.ctx = ctx.getApplicationContext();
+        this.cerebro = cerebro;
+        this.maxPassos = maxPassos;
+    }
+
+    public void parar() { parar = true; }
+
+    /** Roda numa thread separada. */
+    public void executar(String pedido, Ouvinte ouvinte) {
+        new Thread(() -> {
+            String resposta;
+            try {
+                cerebro.zerarContagem();
+                resposta = rodar(pedido, ouvinte);
+            } catch (Exception e) {
+                resposta = "Erro no modo agente: " + Cerebro.encurtar(e.getMessage(), 200);
+            }
+            ouvinte.fim(resposta, cerebro.resumoUso());
+        }, "cleitin-agente").start();
+    }
+
+    private String rodar(String pedido, Ouvinte ouvinte) throws Exception {
+        CleitinService s = CleitinService.get();
+        if (s == null) return "O serviço de acessibilidade está desligado. Ative em \"Ativar acessibilidade\".";
+
+        // sai da tela do próprio Cleitin para o agente ver o celular
+        if (ctx.getPackageName().equals(s.pacoteAtual())) {
+            s.inicio();
+            SystemClock.sleep(900);
+        }
+
+        List<String> historico = new ArrayList<>();
+        String ultimaAcao = "";
+        for (int passo = 1; passo <= maxPassos; passo++) {
+            if (parar) return "Parei, como você pediu.";
+            s = CleitinService.get();
+            if (s == null) return "O serviço de acessibilidade foi desligado.";
+
+            CleitinService.Tela tela = s.lerTela();
+            ouvinte.progresso("[" + passo + "/" + maxPassos + "] pensando…");
+
+            JSONObject acao = null;
+            String erro = null;
+            for (int tentativa = 0; tentativa < 3 && acao == null; tentativa++) {
+                String msg = montarMensagem(pedido, passo, tela, historico, erro);
+                String bruta = cerebro.perguntar(SISTEMA, msg);
+                try {
+                    acao = validar(extrairJson(bruta), tela);
+                } catch (Exception e) {
+                    erro = e.getMessage();
+                    acao = null;
+                }
+            }
+            if (acao == null) return "O cérebro não devolveu uma ação válida (" + erro + ").";
+            if (parar) return "Parei, como você pediu.";
+
+            String tipo = acao.getString("acao");
+            String pensamento = acao.optString("pensamento", "");
+            if (!pensamento.isEmpty()) ouvinte.progresso("💭 " + pensamento);
+
+            if (tipo.equals("concluido")) {
+                return acao.optString("resposta", "Pronto.");
+            }
+
+            String antes = tela.assinatura();
+            String descricao;
+            switch (tipo) {
+                case "tocar": {
+                    CleitinService.Elemento e = tela.itens.get(acao.getInt("id"));
+                    if (SENSIVEL.matcher(Regras.semAcento(e.rotulo)).matches()) {
+                        return "Parei antes de tocar em \"" + e.rotulo + "\". Esse botão pode enviar, pagar ou apagar "
+                                + "algo, então toque você mesmo se quiser continuar.";
+                    }
+                    descricao = "tocar [" + e.numero + "] \"" + e.rotulo + "\"";
+                    ouvinte.progresso("→ " + descricao);
+                    s.tocar(e);
+                    break;
+                }
+                case "digitar": {
+                    CleitinService.Elemento e = acao.has("id") ? tela.itens.get(acao.getInt("id")) : null;
+                    if (e != null && e.senha) {
+                        return "Parei: o próximo passo seria digitar numa senha, e isso eu não faço. Digite você mesmo.";
+                    }
+                    String t = acao.getString("texto");
+                    descricao = "digitar \"" + t + "\"" + (e != null ? " em [" + e.numero + "]" : "");
+                    ouvinte.progresso("→ " + descricao);
+                    if (!s.digitar(e, t)) descricao += " → não achei campo de texto";
+                    break;
+                }
+                case "deslizar": {
+                    String d = "cima".equals(acao.optString("direcao")) ? "cima" : "baixo";
+                    descricao = "deslizar " + d;
+                    ouvinte.progresso("→ " + descricao);
+                    s.rolar(d);
+                    break;
+                }
+                case "abrir_app": {
+                    String nome = acao.getString("nome");
+                    String[] app = Regras.acharAppNoCelular(ctx, nome);
+                    if (app == null) {
+                        descricao = "abrir_app \"" + nome + "\" → app não encontrado";
+                    } else {
+                        Intent i = ctx.getPackageManager().getLaunchIntentForPackage(app[1]);
+                        if (i != null) {
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            ctx.startActivity(i);
+                        }
+                        descricao = "abrir_app \"" + app[0] + "\"";
+                        SystemClock.sleep(1200);
+                    }
+                    ouvinte.progresso("→ " + descricao);
+                    break;
+                }
+                case "voltar":
+                    descricao = "voltar";
+                    ouvinte.progresso("→ voltar");
+                    s.voltar();
+                    break;
+                case "inicio":
+                    descricao = "inicio";
+                    ouvinte.progresso("→ início");
+                    s.inicio();
+                    break;
+                case "enter": {
+                    for (String app : APPS_DE_MENSAGEM) {
+                        if (tela.pacote.startsWith(app)) {
+                            return "Parei antes de apertar Enter: neste app isso pode enviar a mensagem. "
+                                    + "Confira e envie você mesmo.";
+                        }
+                    }
+                    descricao = "enter";
+                    ouvinte.progresso("→ enter");
+                    if (!s.enter()) descricao += " → não funcionou";
+                    break;
+                }
+                default: // esperar
+                    descricao = "esperar";
+                    ouvinte.progresso("→ esperando…");
+                    SystemClock.sleep(1500);
+            }
+
+            SystemClock.sleep(1300);
+            CleitinService s2 = CleitinService.get();
+            if (s2 != null && !tipo.equals("esperar") && s2.lerTela().assinatura().equals(antes)) {
+                descricao += " → a tela NÃO mudou";
+            }
+            if (descricao.equals(ultimaAcao)) descricao += " (repetida: tente outra coisa)";
+            ultimaAcao = descricao;
+            historico.add(descricao);
+        }
+        return "Cheguei ao limite de " + maxPassos + " passos sem terminar. Tente dividir o pedido em partes menores.";
+    }
+
+    private String montarMensagem(String pedido, int passo, CleitinService.Tela tela, List<String> historico,
+                                  String erro) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Pedido do usuário: ").append(pedido).append('\n');
+        sb.append("Passo ").append(passo).append(" de ").append(maxPassos).append(".\n");
+        sb.append("App em primeiro plano: ").append(tela.pacote.isEmpty() ? "(desconhecido)" : tela.pacote).append("\n\n");
+        sb.append("Ações já feitas:\n");
+        if (historico.isEmpty()) sb.append("(nenhuma)\n");
+        for (int i = 0; i < historico.size(); i++) sb.append(i + 1).append(". ").append(historico.get(i)).append('\n');
+        sb.append("\nItens tocáveis:\n");
+        if (tela.itens.isEmpty()) sb.append("(nenhum: a tela pode estar carregando)\n");
+        for (CleitinService.Elemento e : tela.itens) {
+            sb.append('[').append(e.numero).append("] \"").append(e.rotulo).append('"');
+            List<String> tags = new ArrayList<>();
+            if (e.editavel) tags.add(e.senha ? "campo de senha" : "campo de texto");
+            if (e.checavel) tags.add(e.marcado ? "ligado" : "desligado");
+            if (!tags.isEmpty()) sb.append(" (").append(String.join(", ", tags)).append(')');
+            sb.append('\n');
+        }
+        if (!tela.textos.isEmpty()) {
+            sb.append("\nTextos na tela (só leitura, NÃO são tocáveis):\n");
+            for (String t : tela.textos) sb.append("- ").append(t).append('\n');
+        }
+        if (tela.rolavel) sb.append("\n(A tela rola: use deslizar para ver mais itens.)\n");
+        if (erro != null) sb.append("\nSua resposta anterior foi recusada: ").append(erro).append(". Responda de novo.\n");
+        return sb.toString();
+    }
+
+    static JSONObject extrairJson(String bruta) throws Exception {
+        if (bruta == null) throw new Exception("resposta vazia");
+        int ini = bruta.indexOf('{'), fim = bruta.lastIndexOf('}');
+        if (ini < 0 || fim <= ini) throw new Exception("não veio JSON");
+        return new JSONObject(bruta.substring(ini, fim + 1));
+    }
+
+    static JSONObject validar(JSONObject a, CleitinService.Tela tela) throws Exception {
+        String tipo = a.optString("acao", "");
+        switch (tipo) {
+            case "tocar": {
+                if (!a.has("id")) throw new Exception("\"tocar\" precisa de \"id\"");
+                int id = a.getInt("id");
+                if (id < 0 || id >= tela.itens.size()) {
+                    throw new Exception("o número " + id + " não existe na lista de itens tocáveis");
+                }
+                return a;
+            }
+            case "digitar": {
+                if (!a.has("texto")) throw new Exception("\"digitar\" precisa de \"texto\"");
+                if (a.has("id")) {
+                    int id = a.getInt("id");
+                    if (id < 0 || id >= tela.itens.size()) throw new Exception("o número " + id + " não existe");
+                }
+                return a;
+            }
+            case "abrir_app":
+                if (a.optString("nome", "").isEmpty()) throw new Exception("\"abrir_app\" precisa de \"nome\"");
+                return a;
+            case "deslizar": case "voltar": case "inicio": case "enter": case "esperar": case "concluido":
+                return a;
+            default:
+                throw new Exception("ação desconhecida: \"" + tipo + "\"");
+        }
+    }
+}
