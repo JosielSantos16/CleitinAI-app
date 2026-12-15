@@ -132,6 +132,7 @@ public class Regras {
         if ((r = spotify()) != null) return r;
         if ((r = maps()) != null) return r;
         if ((r = google()) != null) return r;
+        if ((r = secaoDeApp()) != null) return r;
         if ((r = fechar()) != null) return r;
         if ((r = recurso()) != null) return r;
         if ((r = configuracoes()) != null) return r;
@@ -872,6 +873,57 @@ public class Regras {
                 String nome = alvo.equals("configuracoes") || alvo.equals("config") || alvo.equals("ajustes")
                         ? "as configurações" : "as configurações de " + alvo;
                 return "Abrindo " + nome + ".";
+            }
+        }
+        return null;
+    }
+
+    // ================================================================ partes de apps (atalhos diretos)
+    /** "abre o instagram e me mostra as mensagens", "mostra minhas mensagens do instagram" */
+    private static final Pattern SECAO_COMPOSTA = p("^(abre|abrir|abra|entra|entrar|entre|vai|va|acessa|acessar)"
+            + "( (no|na|o|a|meu|minha))* (?<app>[a-z0-9 ]+?) e( me)?( (mostra|mostre|mostrar|abre|abra|vai|va|entra|entre|"
+            + "ve|ver|olha|olhar|le|ler|checa|checar|confere|conferir))?( (as|os|a|o|nas|nos|na|no|em|minhas|meus|minha|meu))* "
+            + "(?<parte>.+)$");
+    private static final Pattern SECAO_DIRETA = p("^(abre|abrir|abra|mostra|mostre|mostrar|ver|ve|vai|entra|olha|checa|confere)"
+            + "( (as|os|a|o|nas|nos|na|no|em|minhas|meus|minha|meu))* (?<parte>.+?) (do|da|no|na) (?<app>[a-z0-9 ]+)$");
+
+    private static final String[][] SECOES = {
+            // app (regex), parte (regex), endereço, pacote, nome para a resposta
+            {"instagram|insta", "mensagens?|directs?|dms?|conversas?|chats?|inbox", "instagram://direct-inbox",
+                    "com.instagram.android", "as mensagens do Instagram"},
+            {"instagram|insta", "camera|stories|story|storys", "instagram://story-camera",
+                    "com.instagram.android", "a câmera de stories do Instagram"},
+            {"youtube|yt", "inscricoes|inscritos|canais inscritos", "https://www.youtube.com/feed/subscriptions",
+                    "com.google.android.youtube", "as inscrições do YouTube"},
+            {"youtube|yt", "historico", "https://www.youtube.com/feed/history",
+                    "com.google.android.youtube", "o histórico do YouTube"},
+            {"youtube|yt", "shorts?", "https://www.youtube.com/shorts",
+                    "com.google.android.youtube", "os Shorts do YouTube"},
+            {"youtube|yt", "assistir mais tarde|ver mais tarde", "https://www.youtube.com/playlist?list=WL",
+                    "com.google.android.youtube", "o Assistir mais tarde do YouTube"},
+            {"spotify", "musicas curtidas|curtidas|favoritas|musicas favoritas", "spotify:collection:tracks",
+                    "com.spotify.music", "suas músicas curtidas no Spotify"},
+            {"spotify", "biblioteca|playlists|minhas playlists", "spotify:collection",
+                    "com.spotify.music", "sua biblioteca do Spotify"},
+    };
+
+    private String secaoDeApp() {
+        Matcher m = SECAO_COMPOSTA.matcher(texto);
+        if (!m.matches()) {
+            m = SECAO_DIRETA.matcher(texto);
+            if (!m.matches()) return null;
+        }
+        String app = semPossessivo(m.group("app")).trim();
+        String parte = m.group("parte").trim().replaceFirst("^(as|os|a|o|minhas|meus|minha|meu) ", "");
+        for (String[] sec : SECOES) {
+            if (app.matches(sec[0]) && parte.matches("(" + sec[1] + ")( (dele|dela|de lá|de la|la))?")) {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(sec[2]));
+                if (instalado(sec[3])) i.setPackage(sec[3]);
+                if (!abrir(i)) {
+                    Intent app2 = ctx.getPackageManager().getLaunchIntentForPackage(sec[3]);
+                    if (app2 == null || !abrir(app2)) return "Não consegui abrir " + sec[4] + ".";
+                }
+                return "Abrindo " + sec[4] + ".";
             }
         }
         return null;

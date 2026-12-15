@@ -95,6 +95,22 @@ public class Agente {
 
         List<String> historico = new ArrayList<>();
         String ultimaAcao = "";
+
+        // "abre o X e ...": abre o app na hora, sem gastar um passo de IA
+        java.util.regex.Matcher pre = java.util.regex.Pattern.compile(
+                "^(abre|abrir|abra|entra no|entra na|entre no|entre na|vai no|vai na|acessa)( o| a| meu| minha)? (.+?) e (.+)$")
+                .matcher(Regras.normalizar(pedido));
+        if (pre.matches()) {
+            String[] app = Regras.acharAppNoCelular(ctx, pre.group(3));
+            Intent abrir = app == null ? null : ctx.getPackageManager().getLaunchIntentForPackage(app[1]);
+            if (abrir != null) {
+                abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(abrir);
+                ouvinte.progresso("→ abrir_app \"" + app[0] + "\"");
+                historico.add("abrir_app \"" + app[0] + "\" (já está aberto)");
+                SystemClock.sleep(1500);
+            }
+        }
         for (int passo = 1; passo <= maxPassos; passo++) {
             if (parar) return "Parei, como você pediu.";
             s = CleitinService.get();
@@ -203,7 +219,7 @@ public class Agente {
                     SystemClock.sleep(1500);
             }
 
-            SystemClock.sleep(1300);
+            SystemClock.sleep(800);
             CleitinService s2 = CleitinService.get();
             if (s2 != null && !tipo.equals("esperar") && s2.lerTela().assinatura().equals(antes)) {
                 descricao += " → a tela NÃO mudou";

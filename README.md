@@ -13,6 +13,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "abre o WhatsApp", "entra no meu Nubank", "abre minha calculadora" | abre o app pelo nome que aparece no celular |
 | "Wi-Fi", "vai em bateria", "sobre o telefone" | abre a tela certa das configurações |
 | "liga o Wi-Fi", "desativa o Bluetooth" | abre o painel para você tocar (o Android não deixa apps ligarem isso sozinhos) |
+| "abre o Instagram e me mostra as mensagens", "abre as inscrições do YouTube", "músicas curtidas do Spotify" | abre direto a parte do app, sem IA |
 | "fecha o WhatsApp", "fecha tudo" | fecha o app (ou todos, pelos recentes) |
 | "liga a lanterna" | liga/desliga a lanterna |
 | "volume 7", "volume 50%", "volume no máximo", "aumenta o volume" | volume de mídia |
