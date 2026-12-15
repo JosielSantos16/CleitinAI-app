@@ -12,7 +12,7 @@ public class Config {
 
     public static final String MODELO_CLAUDE_PADRAO = "claude-haiku-5-5";
     public static final String MODELO_OLLAMA_PADRAO = "qwen2.5:3b";
-    public static final String MODELO_GEMINI_PADRAO = "gemini-flash-lite-latest";
+    public static final String MODELO_GEMINI_PADRAO = "gemini-flash-latest";
 
     private final SharedPreferences prefs;
 
