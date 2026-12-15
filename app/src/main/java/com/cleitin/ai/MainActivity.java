@@ -279,7 +279,7 @@ public class MainActivity extends Activity {
         config.bolha(ligar);
         CleitinService.get().mostrarBolha(ligar);
         adicionar("cleitin", ligar
-                ? "Bolinha ligada! Toque nela em qualquer app para falar comigo. Arraste para mudar de lugar, segure para abrir o app."
+                ? "Bolinha ligada! Em qualquer app: toque nela para falar, segure para digitar. Arraste para mudar de lugar."
                 : "Bolinha desligada.");
         atualizarStatus();
     }

@@ -31,7 +31,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "voltar", "início", "recentes", "notificações", "bloquear tela", "tirar print" | ações do sistema |
 | "o que você sabe fazer?" | lista os comandos |
 
-**Bolinha flutuante:** com a acessibilidade ativa, uma bolinha "C" fica por cima de qualquer app. Toque nela e fale: o Cleitin faz o pedido **sem você sair do app em que está** (notas, agenda, volume, lanterna, música...). Arraste para mudar de lugar, segure para abrir o app. Durante o modo agente, tocar nela para o agente. No **modo conversa** (ligado por padrão), depois de responder ela volta a ouvir sozinha; a conversa acaba num silêncio, com "obrigado"/"valeu"/"pode parar" ou tocando nela.
+**Bolinha flutuante:** com a acessibilidade ativa, uma bolinha "C" fica por cima de qualquer app. Toque nela e fale, ou **segure para digitar** numa caixinha com teclado: o Cleitin faz o pedido **sem você sair do app em que está** (notas, agenda, volume, lanterna, música...). Arraste para mudar de lugar; o botão "App" da caixinha abre o app. Durante o modo agente, tocar nela para o agente. No **modo conversa** (ligado por padrão), depois de responder ela volta a ouvir sozinha; a conversa acaba num silêncio, com "obrigado"/"valeu"/"pode parar" ou tocando nela.
 
 **Entende do seu jeito (com cérebro ligado):** quando a frase não bate com nenhum comando, o Cleitin faz **uma** pergunta rápida ao cérebro para traduzir: "quero ouvir Legião Urbana" → "toca Legião Urbana no Spotify", "tá muito alto" → "diminui o volume", "some com o WhatsApp" → "fecha o WhatsApp". Só se não houver comando equivalente ele usa o modo agente. Nomes de apps com erro de digitação ("whatsaap") também são reconhecidos.
 

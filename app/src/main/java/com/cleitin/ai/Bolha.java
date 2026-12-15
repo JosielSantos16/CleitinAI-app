@@ -21,6 +21,11 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -47,6 +52,11 @@ public class Bolha {
     private TextView bola, balao;
     private WindowManager.LayoutParams lp;
     private boolean visivel = false;
+
+    // caixinha de texto (segurar a bolinha)
+    private LinearLayout painel;
+    private EditText campoTexto;
+    private boolean digitando = false;
     private boolean direita = false; // bolinha grudada na borda direita (balão abre para a esquerda)
 
     private SpeechRecognizer reconhecedor;
@@ -146,6 +156,7 @@ public class Bolha {
     }
 
     public void esconder() {
+        fecharTeclado();
         if (!visivel) return;
         try { wm.removeView(raiz); } catch (Exception ignorado) { }
         visivel = false;
@@ -225,8 +236,8 @@ public class Bolha {
                     case MotionEvent.ACTION_UP:
                         if (arrastou) {
                             grudarNaBorda();
-                        } else if (SystemClock.uptimeMillis() - t0 > 600) {
-                            abrirApp();
+                        } else if (SystemClock.uptimeMillis() - t0 > 500) {
+                            abrirTeclado();
                         } else {
                             tocou();
                         }
@@ -251,6 +262,109 @@ public class Bolha {
         lp.x = 0;
         raiz.setLayoutDirection(direita ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         atualizar();
+    }
+
+    // ================================================================ digitar
+    private void montarPainel() {
+        painel = new LinearLayout(servico);
+        painel.setOrientation(LinearLayout.HORIZONTAL);
+        painel.setGravity(Gravity.CENTER_VERTICAL);
+        painel.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable fundo = new GradientDrawable();
+        fundo.setColor(Color.parseColor("#F2232826"));
+        fundo.setCornerRadius(dp(16));
+        fundo.setStroke(dp(1), Color.parseColor("#9FE1CB"));
+        painel.setBackground(fundo);
+
+        campoTexto = new EditText(servico);
+        campoTexto.setHint("Digite para o Cleitin");
+        campoTexto.setHintTextColor(Color.parseColor("#9A9A9A"));
+        campoTexto.setTextColor(Color.WHITE);
+        campoTexto.setSingleLine(true);
+        campoTexto.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        campoTexto.setOnEditorActionListener((v, acao, ev) -> {
+            boolean enter = ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER && ev.getAction() == KeyEvent.ACTION_DOWN;
+            if (acao == EditorInfo.IME_ACTION_SEND || enter) { enviarTexto(); return true; }
+            return false;
+        });
+        campoTexto.setOnKeyListener((v, codigo, ev) -> {
+            if (codigo == KeyEvent.KEYCODE_BACK && ev.getAction() == KeyEvent.ACTION_UP) { fecharTeclado(); return true; }
+            return false;
+        });
+        painel.addView(campoTexto, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button enviar = botaoPainel("Enviar", VERDE);
+        enviar.setOnClickListener(v -> enviarTexto());
+        painel.addView(enviar);
+        Button app = botaoPainel("App", Color.parseColor("#444444"));
+        app.setOnClickListener(v -> { fecharTeclado(); abrirApp(); });
+        painel.addView(app);
+        Button fechar = botaoPainel("✕", Color.parseColor("#444444"));
+        fechar.setOnClickListener(v -> fecharTeclado());
+        painel.addView(fechar);
+    }
+
+    private Button botaoPainel(String texto, int cor) {
+        Button b = new Button(servico);
+        b.setText(texto);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(12), 0, dp(12), 0);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(cor);
+        g.setCornerRadius(dp(10));
+        b.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(40));
+        lp.leftMargin = dp(6);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void abrirTeclado() {
+        if (digitando) return;
+        if (ouvindo && reconhecedor != null) { reconhecedor.cancel(); pararDeOuvir(); }
+        conversando = false;
+        if (painel == null) montarPainel();
+        WindowManager.LayoutParams lpp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        lpp.gravity = Gravity.BOTTOM;
+        lpp.y = dp(12);
+        lpp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
+        try {
+            wm.addView(painel, lpp);
+            digitando = true;
+        } catch (Exception e) {
+            dizer("Não consegui abrir a caixa de texto: " + e.getMessage(), false);
+            return;
+        }
+        campoTexto.setText("");
+        campoTexto.requestFocus();
+        ui.postDelayed(() -> {
+            InputMethodManager imm = (InputMethodManager) servico.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(campoTexto, InputMethodManager.SHOW_IMPLICIT);
+        }, 250);
+    }
+
+    private void fecharTeclado() {
+        if (!digitando) return;
+        InputMethodManager imm = (InputMethodManager) servico.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(campoTexto.getWindowToken(), 0);
+        try { wm.removeView(painel); } catch (Exception ignorado) { }
+        digitando = false;
+    }
+
+    private void enviarTexto() {
+        String t = campoTexto.getText().toString().trim();
+        fecharTeclado();
+        if (t.isEmpty()) return;
+        conversando = false;
+        processar(t);
     }
 
     private void abrirApp() {
