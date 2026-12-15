@@ -46,6 +46,7 @@ public class VigiaService extends Service implements RecognitionListener {
     private SpeechService escuta;
     private boolean pausado = false;  // durante a conversa com a bolinha ou com a tela apagada
     private Pattern palavra;
+    private long ignorarAte = 0; // depois de uma conversa, ignora uns segundos (eco, fim de fala)
 
     private final BroadcastReceiver tela = new BroadcastReceiver() {
         @Override
@@ -104,6 +105,7 @@ public class VigiaService extends Service implements RecognitionListener {
         if (modelo == null || escuta != null) return;
         try {
             Recognizer rec = new Recognizer(modelo, 16000.0f);
+            rec.setWords(true); // confiança de cada palavra, para não acordar com barulho
             escuta = new SpeechService(rec, 16000.0f);
             escuta.startListening(this);
             atualizarNotificacao("Diga \"Cleitin\" para falar comigo.");
@@ -124,12 +126,31 @@ public class VigiaService extends Service implements RecognitionListener {
         }
     }
 
-    private void verificar(String json, String campo) {
+    /**
+     * Só acorda com a frase completa (não com pedaços), curta (até 4 palavras: "Cleitin", "ei Cleitin")
+     * e com a palavra reconhecida com boa confiança. Barulho, TV e conversa no fundo não acordam.
+     */
+    private void verificar(String json) {
         try {
-            String t = new JSONObject(json).optString(campo, "").trim();
+            JSONObject j = new JSONObject(json);
+            String t = j.optString("text", "").trim();
             if (t.isEmpty()) return;
             ultimoOuvido = t;
-            if (palavra.matcher(Regras.normalizar(t)).find()) acordar();
+            if (System.currentTimeMillis() < ignorarAte) return;
+            String norm = Regras.normalizar(t);
+            if (norm.split(" ").length > 4) return;
+            if (!palavra.matcher(norm).find()) return;
+            org.json.JSONArray palavras = j.optJSONArray("result");
+            if (palavras != null) {
+                boolean confiante = false;
+                for (int i = 0; i < palavras.length(); i++) {
+                    JSONObject w = palavras.getJSONObject(i);
+                    if (palavra.matcher(Regras.normalizar(w.optString("word", ""))).find()
+                            && w.optDouble("conf", 1.0) >= 0.6) confiante = true;
+                }
+                if (!confiante) return;
+            }
+            acordar();
         } catch (Exception ignorado) { }
     }
 
@@ -141,14 +162,20 @@ public class VigiaService extends Service implements RecognitionListener {
         parar(); // solta o microfone para o reconhecedor do Google
         ui.postDelayed(() -> s.acordarBolha(() -> ui.post(() -> {
             pausado = false;
+            ignorarAte = System.currentTimeMillis() + 4000;
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (pm == null || pm.isInteractive()) retomar();
         })), 300);
     }
 
-    @Override public void onPartialResult(String hipotese) { verificar(hipotese, "partial"); }
-    @Override public void onResult(String hipotese) { verificar(hipotese, "text"); }
-    @Override public void onFinalResult(String hipotese) { verificar(hipotese, "text"); }
+    @Override public void onPartialResult(String hipotese) {
+        try { // só para mostrar em "O que ele ouviu", sem acordar
+            String t = new JSONObject(hipotese).optString("partial", "").trim();
+            if (!t.isEmpty()) ultimoOuvido = t;
+        } catch (Exception ignorado) { }
+    }
+    @Override public void onResult(String hipotese) { verificar(hipotese); }
+    @Override public void onFinalResult(String hipotese) { verificar(hipotese); }
     @Override public void onError(Exception e) { parar(); ui.postDelayed(this::retomar, 3000); }
     @Override public void onTimeout() { parar(); retomar(); }
 
@@ -182,7 +209,7 @@ public class VigiaService extends Service implements RecognitionListener {
         PendingIntent abrir = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CANAL)
-                .setSmallIcon(R.drawable.ic_cleitin)
+                .setSmallIcon(R.drawable.ic_notificacao)
                 .setContentTitle("Cleitin está ouvindo")
                 .setContentText(texto)
                 .setContentIntent(abrir)

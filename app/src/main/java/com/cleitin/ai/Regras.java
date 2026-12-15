@@ -44,6 +44,8 @@ public class Regras {
     /** Ação que precisa de um "sim" antes (ex.: ligar no WhatsApp). Quem chama pergunta e executa. */
     public Runnable acaoPendente;
     public String perguntaPendente;
+    /** O comando abriu um app ou uma tela (aí a bolinha não volta a ouvir por cima). */
+    public boolean abriuAlgo;
 
     public Regras(Activity act) { this(act, act); }
 
@@ -112,6 +114,7 @@ public class Regras {
     public String tentar(String comando) {
         acaoPendente = null;
         perguntaPendente = null;
+        abriuAlgo = false;
         preparar(comando);
         if (texto.isEmpty()) return null;
         String r;
@@ -1033,6 +1036,7 @@ public class Regras {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             ctx.startActivity(i);
+            abriuAlgo = true;
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;

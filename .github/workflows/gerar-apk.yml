@@ -33,7 +33,20 @@ jobs:
           echo "vosk-model-small-pt-0.3" > app/src/main/assets/model-pt/uuid
           du -sh app/src/main/assets/model-pt
 
+      - name: Chave de assinatura fixa (segredo do repositório)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > app/cleitin.keystore
+            echo "Assinando com a chave fixa do CleitinAI."
+          else
+            echo "::warning::Sem o segredo KEYSTORE_B64: o APK sai com assinatura aleatória e não instala por cima."
+          fi
+
       - name: Compilar
+        env:
+          KEYSTORE_SENHA: ${{ secrets.KEYSTORE_SENHA }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Renomear

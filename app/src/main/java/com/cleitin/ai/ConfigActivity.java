@@ -43,12 +43,13 @@ public class ConfigActivity extends Activity {
         rolagem.addView(l);
 
         titulo(l, "Cérebro do modo agente");
-        texto(l, "Os comandos rápidos (abrir apps, alarme, volume, YouTube...) funcionam sempre, de graça. "
-                + "O cérebro só é usado em pedidos livres, como \"abre o YouTube e coloca um vídeo de gatos\".");
+        texto(l, "Os COMANDOS RÁPIDOS (abrir apps, alarme, volume, notas, agenda, WhatsApp...) funcionam SEMPRE, em todas "
+                + "as opções, de graça e na hora. A opção abaixo escolhe só quem cuida do que os comandos rápidos não "
+                + "conhecem: entender frases do seu jeito e o modo agente.");
 
         grupo = new RadioGroup(this);
-        RadioButton rNenhum = radio("Nenhum: só comandos rápidos (grátis)", 1);
-        RadioButton rFila = radio("Automático: vários grátis em fila (recomendado)", 5);
+        RadioButton rNenhum = radio("Só comandos rápidos (sem IA)", 1);
+        RadioButton rFila = radio("Comandos rápidos + IA automática: vários grátis em fila (recomendado)", 5);
         RadioButton rGemini = radio("Só o Gemini (nuvem, grátis com conta Google)", 4);
         RadioButton rClaude = radio("Claude (nuvem, centavos por tarefa)", 2);
         RadioButton rOllama = radio("Ollama no notebook pelo Wi-Fi (grátis)", 3);

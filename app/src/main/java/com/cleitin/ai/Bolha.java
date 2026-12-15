@@ -53,6 +53,11 @@ public class Bolha {
     private WindowManager.LayoutParams lp;
     private boolean visivel = false;
 
+    // alvo "✕" que aparece embaixo enquanto arrasta: soltar em cima esconde a bolinha
+    private TextView alvo;
+    private boolean alvoVisivel = false;
+    private boolean sobreOAlvo = false;
+
     // caixinha de texto (segurar a bolinha)
     private LinearLayout painel;
     private EditText campoTexto;
@@ -81,7 +86,7 @@ public class Bolha {
 
     /** Acordada pela palavra de ativação: começa a ouvir no modo conversa. */
     public void acordar(Runnable aoTerminar) {
-        if (!visivel && config.bolha()) mostrar();
+        if (!visivel) mostrar(); // se estava escondida, aparece só durante a conversa
         if (raiz == null) montar();
         aoFicarOcioso = aoTerminar;
         ui.removeCallbacks(garantirRetorno);
@@ -101,6 +106,7 @@ public class Bolha {
         Runnable r = aoFicarOcioso;
         aoFicarOcioso = null;
         ui.removeCallbacks(garantirRetorno);
+        if (!config.bolha()) ui.postDelayed(this::esconder, 3000); // estava escondida: some de novo
         ui.postDelayed(r, 500);
     }
 
@@ -157,6 +163,7 @@ public class Bolha {
 
     public void esconder() {
         fecharTeclado();
+        esconderAlvo();
         if (!visivel) return;
         try { wm.removeView(raiz); } catch (Exception ignorado) { }
         visivel = false;
@@ -231,11 +238,19 @@ public class Bolha {
                             lp.x = direita ? lx0 - (int) dx : lx0 + (int) dx;
                             lp.y = Math.max(0, ly0 + (int) dy);
                             atualizar();
+                            mostrarAlvo();
+                            marcarAlvo(pertoDoAlvo(ev.getRawX(), ev.getRawY()));
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
                         if (arrastou) {
-                            grudarNaBorda();
+                            boolean fechar = pertoDoAlvo(ev.getRawX(), ev.getRawY());
+                            esconderAlvo();
+                            if (fechar) {
+                                esconderPeloUsuario();
+                            } else {
+                                grudarNaBorda();
+                            }
                         } else if (SystemClock.uptimeMillis() - t0 > 500) {
                             abrirTeclado();
                         } else {
@@ -246,6 +261,68 @@ public class Bolha {
                 return false;
             }
         });
+    }
+
+    private boolean pertoDoAlvo(float x, float y) {
+        DisplayMetrics dm = servico.getResources().getDisplayMetrics();
+        float ax = dm.widthPixels / 2f, ay = dm.heightPixels - dp(110);
+        float dx = x - ax, dy = y - ay;
+        return dx * dx + dy * dy < dp(80) * dp(80);
+    }
+
+    private void mostrarAlvo() {
+        if (alvoVisivel) return;
+        if (alvo == null) {
+            alvo = new TextView(servico);
+            alvo.setText("✕");
+            alvo.setTextSize(24);
+            alvo.setTextColor(Color.WHITE);
+            alvo.setGravity(Gravity.CENTER);
+        }
+        marcarAlvo(false);
+        WindowManager.LayoutParams la = new WindowManager.LayoutParams(dp(64), dp(64),
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        la.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        la.y = dp(110) - dp(32);
+        try {
+            wm.addView(alvo, la);
+            alvoVisivel = true;
+        } catch (Exception ignorado) { }
+    }
+
+    private void marcarAlvo(boolean perto) {
+        if (alvo == null) return;
+        if (alvoVisivel && perto == sobreOAlvo) return;
+        sobreOAlvo = perto;
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(perto ? VERMELHO : Color.parseColor("#99000000"));
+        g.setStroke(dp(2), Color.WHITE);
+        alvo.setBackground(g);
+        alvo.setScaleX(perto ? 1.25f : 1f);
+        alvo.setScaleY(perto ? 1.25f : 1f);
+    }
+
+    private void esconderAlvo() {
+        if (!alvoVisivel) return;
+        try { wm.removeView(alvo); } catch (Exception ignorado) { }
+        alvoVisivel = false;
+        sobreOAlvo = false;
+    }
+
+    /** Arrastou até o ✕: esconde e lembra a escolha. Volta pelo app (botão Bolinha) ou dizendo "Cleitin". */
+    private void esconderPeloUsuario() {
+        if (agente != null) agente.parar();
+        if (ouvindo && reconhecedor != null) { reconhecedor.cancel(); pararDeOuvir(); }
+        conversando = false;
+        config.bolha(false);
+        esconder();
+        android.widget.Toast.makeText(servico, "Bolinha escondida. Para voltar: abra o Cleitin e toque em \"Bolinha\""
+                + (VigiaService.rodando() ? ", ou diga \"Cleitin\"." : "."), android.widget.Toast.LENGTH_LONG).show();
+        verificarOcioso();
     }
 
     private void atualizar() {
@@ -265,8 +342,26 @@ public class Bolha {
     }
 
     // ================================================================ digitar
+    /** Caixa que fecha com o botão voltar. */
+    private class PainelLayout extends LinearLayout {
+        PainelLayout() { super(servico); }
+
+        @Override
+        public boolean dispatchKeyEvent(KeyEvent ev) {
+            if (ev.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                if (ev.getAction() == KeyEvent.ACTION_UP) fecharTeclado();
+                return true;
+            }
+            return super.dispatchKeyEvent(ev);
+        }
+    }
+
     private void montarPainel() {
-        painel = new LinearLayout(servico);
+        painel = new PainelLayout();
+        painel.setOnTouchListener((v, ev) -> {
+            if (ev.getActionMasked() == MotionEvent.ACTION_OUTSIDE) { fecharTeclado(); return true; }
+            return false;
+        });
         painel.setOrientation(LinearLayout.HORIZONTAL);
         painel.setGravity(Gravity.CENTER_VERTICAL);
         painel.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -330,12 +425,12 @@ public class Bolha {
         WindowManager.LayoutParams lpp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                 PixelFormat.TRANSLUCENT);
-        lpp.gravity = Gravity.BOTTOM;
-        lpp.y = dp(12);
-        lpp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
+        // no topo da tela: o teclado (que sobe de baixo) nunca cobre o que você digita
+        lpp.gravity = Gravity.TOP;
+        lpp.y = dp(40);
+        lpp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
         try {
             wm.addView(painel, lpp);
             digitando = true;
@@ -505,6 +600,7 @@ public class Bolha {
             perguntar("“" + comando + "”\n" + resposta, regras.acaoPendente);
             return;
         }
+        if (regras.abriuAlgo) conversando = false; // abriu um app: não fica ouvindo por cima dele
         if (resposta != null) {
             responder("“" + comando + "”\n" + resposta);
             return;
@@ -532,6 +628,7 @@ public class Bolha {
                     bola.setText("C");
                     perguntar("“" + comando + "”\n(entendi: " + traduzido + ")\n" + resp, r2.acaoPendente);
                 } else if (resp != null) {
+                    if (r2.abriuAlgo) conversando = false;
                     bola.setBackground(circulo(VERDE));
                     bola.setText("C");
                     responder("“" + comando + "”\n(entendi: " + traduzido + ")\n" + resp);
@@ -544,6 +641,7 @@ public class Bolha {
     }
 
     private void iniciarAgente(String comando, Cerebro cerebro) {
+        conversando = false; // o agente mexe nos apps: depois dele, não volta a ouvir sozinho
         bola.setBackground(circulo(AMBAR));
         bola.setText("■");
         dizer("“" + comando + "”\nModo agente… (toque na bolinha para parar)", false);

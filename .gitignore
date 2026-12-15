@@ -7,3 +7,5 @@ local.properties
 *.apk
 app/src/main/assets/model-pt/
 modelo.zip
+app/cleitin.keystore
+*.keystore
