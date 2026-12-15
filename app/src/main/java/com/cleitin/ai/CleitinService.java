@@ -54,6 +54,12 @@ public class CleitinService extends AccessibilityService {
     @Override
     public void onInterrupt() { }
 
+    /** Chamado pelo VigiaService quando ouve "Cleitin": a bolinha começa a ouvir. */
+    public void acordarBolha(Runnable aoTerminar) {
+        if (bolha == null) bolha = new Bolha(this);
+        bolha.acordar(aoTerminar);
+    }
+
     /** Liga ou desliga a bolinha flutuante (chamado pela tela do app). */
     public void mostrarBolha(boolean ligar) {
         if (bolha == null) bolha = new Bolha(this);

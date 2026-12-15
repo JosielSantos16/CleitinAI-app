@@ -87,6 +87,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         atualizarStatus();
+        // depois de reiniciar o celular, religa a palavra de ativação ao abrir o app
+        if (config.vigia() && !VigiaService.rodando()) ConfigActivity.aplicarVigia(this, config);
         if (ouvirAoAbrir) {
             ouvirAoAbrir = false;
             ouvir();
@@ -288,7 +290,8 @@ public class MainActivity extends Activity {
         botaoBolha.setText(config.bolha() ? "Bolinha: on" : "Bolinha: off");
         Cerebro c = config.criarCerebro();
         status.setText("Acessibilidade: " + (acess ? "ativa ✓" : "desligada")
-                + "   ·   Cérebro: " + (c == null ? "nenhum (só comandos rápidos)" : c.nome()));
+                + "   ·   Cérebro: " + (c == null ? "nenhum (só comandos rápidos)" : c.nome())
+                + (VigiaService.rodando() ? "   ·   Ouvindo \"Cleitin\" ✓" : ""));
         botaoAcessibilidade.setVisibility(acess ? View.GONE : View.VISIBLE);
     }
 

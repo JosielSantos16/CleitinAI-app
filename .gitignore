@@ -5,3 +5,5 @@ local.properties
 *.iml
 .idea/
 *.apk
+app/src/main/assets/model-pt/
+modelo.zip

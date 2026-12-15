@@ -23,7 +23,9 @@ public class ConfigActivity extends Activity {
     private Config config;
     private RadioGroup grupo;
     private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini;
-    private CheckBox falar, conversa;
+    private CheckBox falar, conversa, vigia;
+    private EditText palavras;
+    private TextView ouvido;
     private TextView resultadoTeste;
 
     @Override
@@ -83,6 +85,30 @@ public class ConfigActivity extends Activity {
         modeloOllama = campo(l, "Modelo (padrão: " + Config.MODELO_OLLAMA_PADRAO + ")",
                 config.modeloOllama().equals(Config.MODELO_OLLAMA_PADRAO) ? "" : config.modeloOllama(), false);
 
+        titulo(l, "Palavra de ativação");
+        texto(l, "Diga \"Cleitin\" e a bolinha começa a ouvir, sem tocar em nada. Funciona offline e só com a tela "
+                + "ligada. Enquanto estiver ativo, aparece uma notificação fixa (exigência do Android). Precisa da "
+                + "acessibilidade ativa e da permissão de microfone. Gasta um pouco mais de bateria.");
+        vigia = new CheckBox(this);
+        vigia.setText("Ouvir quando eu disser \"Cleitin\"");
+        vigia.setTextColor(Color.WHITE);
+        vigia.setChecked(config.vigia());
+        l.addView(vigia);
+        texto(l, "Palavras que acordam o Cleitin (separadas por vírgula). Se ele não reagir ao nome, diga \"Cleitin\" "
+                + "algumas vezes, toque em \"O que ele ouviu\" e acrescente aqui a palavra que aparecer.");
+        palavras = campo(l, "Palavras de ativação", config.palavrasAtivacao(), false);
+        ouvido = new TextView(this);
+        ouvido.setTextColor(Color.parseColor("#9FE1CB"));
+        ouvido.setPadding(0, dp(4), 0, 0);
+        l.addView(ouvido);
+        Button verOuvido = new Button(this);
+        verOuvido.setText("O que ele ouviu por último");
+        verOuvido.setAllCaps(false);
+        verOuvido.setOnClickListener(v -> ouvido.setText(VigiaService.rodando()
+                ? "Último que ouvi: \"" + VigiaService.ultimoOuvido() + "\""
+                : "A palavra de ativação está desligada."));
+        l.addView(verOuvido);
+
         titulo(l, "Outros");
         falar = new CheckBox(this);
         falar.setText("Falar as respostas em voz alta");
@@ -136,6 +162,9 @@ public class ConfigActivity extends Activity {
                 url.getText().toString(), modeloOllama.getText().toString(), falar.isChecked(), max);
         config.conversa(conversa.isChecked());
         config.salvarGemini(chaveGemini.getText().toString(), modeloGemini.getText().toString());
+        config.palavrasAtivacao(palavras.getText().toString());
+        config.vigia(vigia.isChecked());
+        aplicarVigia(this, config);
     }
 
     private void testar() {
@@ -159,6 +188,30 @@ public class ConfigActivity extends Activity {
             String fr = r;
             ui.post(() -> resultadoTeste.setText(fr));
         }).start();
+    }
+
+    /** Liga ou desliga o serviço da palavra de ativação conforme a configuração. */
+    static void aplicarVigia(Activity a, Config config) {
+        android.content.Intent i = new android.content.Intent(a, VigiaService.class);
+        if (!config.vigia()) {
+            a.stopService(i);
+            return;
+        }
+        if (a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            a.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 30);
+            Toast.makeText(a, "Permita o microfone e salve de novo.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            a.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 31);
+        }
+        try {
+            a.startForegroundService(i);
+        } catch (Exception e) {
+            Toast.makeText(a, "Não consegui ligar a palavra de ativação: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     // ---------------------------------------------------------------- helpers

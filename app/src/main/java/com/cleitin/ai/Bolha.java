@@ -54,6 +54,46 @@ public class Bolha {
     /** Modo conversa: depois de responder, volta a ouvir sozinho até um silêncio ou "obrigado". */
     private boolean conversando = false;
     private boolean ouvirDepoisDeFalar = false;
+    /** Avisa o VigiaService quando a conversa termina, para ele voltar a esperar o "Cleitin". */
+    private Runnable aoFicarOcioso;
+    private final Runnable garantirRetorno = this::garantir;
+
+    /** Segurança: se algo travar, devolve o microfone ao vigia (checa a cada 2 minutos / 30 s). */
+    private void garantir() {
+        if (aoFicarOcioso != null && !ouvindo && agente == null) {
+            Runnable r = aoFicarOcioso;
+            aoFicarOcioso = null;
+            r.run();
+        } else if (aoFicarOcioso != null) {
+            ui.postDelayed(garantirRetorno, 30000);
+        }
+    }
+
+    /** Acordada pela palavra de ativação: começa a ouvir no modo conversa. */
+    public void acordar(Runnable aoTerminar) {
+        if (!visivel && config.bolha()) mostrar();
+        if (raiz == null) montar();
+        aoFicarOcioso = aoTerminar;
+        ui.removeCallbacks(garantirRetorno);
+        ui.postDelayed(garantirRetorno, 120000);
+        if (ouvindo || agente != null) return;
+        conversando = true;
+        if (ttsPronto) tts.stop();
+        ouvir();
+        verificarOcioso();
+    }
+
+    /** Se não está ouvindo, conversando nem rodando o agente, devolve o microfone ao vigia. */
+    private void verificarOcioso() {
+        if (aoFicarOcioso == null) return;
+        if (ouvindo || conversando || agente != null || pendente != null) return;
+        if (ttsPronto && tts.isSpeaking()) return; // espera terminar de falar
+        Runnable r = aoFicarOcioso;
+        aoFicarOcioso = null;
+        ui.removeCallbacks(garantirRetorno);
+        ui.postDelayed(r, 500);
+    }
+
     /** Ação esperando um "sim" (ex.: ligar no WhatsApp). */
     private Runnable pendente;
     private static final java.util.regex.Pattern SIM = java.util.regex.Pattern.compile(
@@ -82,9 +122,13 @@ public class Bolha {
 
     /** Chamado quando termina de falar a resposta: se a conversa continua, volta a ouvir. */
     private void continuarConversa() {
-        if (!ouvirDepoisDeFalar) return;
+        if (!ouvirDepoisDeFalar) {
+            verificarOcioso();
+            return;
+        }
         ouvirDepoisDeFalar = false;
         if (conversando && agente == null && !ouvindo) ui.postDelayed(this::ouvir, 350);
+        else verificarOcioso();
     }
 
     private static final java.util.regex.Pattern DESPEDIDA = java.util.regex.Pattern.compile(
@@ -231,6 +275,7 @@ public class Bolha {
             if (reconhecedor != null) reconhecedor.cancel();
             pararDeOuvir();
             dizer("Ok, parei de ouvir.", false);
+            verificarOcioso();
             return;
         }
         conversando = config.conversa();
@@ -239,6 +284,7 @@ public class Bolha {
 
     private void ouvir() {
         if (servico.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            conversando = false;
             dizer("Preciso do microfone. Abra o CleitinAI e toque em \"Dar permissões\".", true);
             return;
         }
@@ -279,14 +325,18 @@ public class Bolha {
                 pendente = null;
                 conversando = false;
                 dizer("Não ouvi resposta, então cancelei.", false);
+                verificarOcioso();
                 return;
             }
             if (silencio && conversando) {
                 conversando = false;
-                dizer("Fim da conversa. Toque para falar de novo.", false);
+                dizer(aoFicarOcioso != null ? "Fim da conversa. Diga \"Cleitin\" quando precisar."
+                        : "Fim da conversa. Toque para falar de novo.", false);
+                verificarOcioso();
                 return;
             }
             conversando = false;
+            verificarOcioso();
             dizer(silencio ? "Não entendi. Toque e fale de novo." : "Erro no microfone (" + erro + "). Tente de novo.", false);
         }
 
@@ -302,18 +352,20 @@ public class Bolha {
             if (pendente != null) {
                 Runnable acao = pendente;
                 pendente = null;
+                conversando = false;
                 if (SIM.matcher(Regras.normalizar(falado)).matches()) {
-                    conversando = false;
                     dizer("“" + falado + "”\nCerto!", true);
                     acao.run();
                 } else {
                     dizer("“" + falado + "”\nOk, cancelei.", true);
                 }
+                ui.postDelayed(Bolha.this::verificarOcioso, 1500);
                 return;
             }
             if (DESPEDIDA.matcher(Regras.normalizar(falado)).matches()) {
                 conversando = false;
                 dizer("Por nada, chefe!", true);
+                ui.postDelayed(Bolha.this::verificarOcioso, 1500);
                 return;
             }
             processar(falado);
@@ -415,7 +467,7 @@ public class Bolha {
         ouvirDepoisDeFalar = conversando;
         boolean vaiFalar = ttsPronto && config.falar();
         dizer(texto, true);
-        if (ouvirDepoisDeFalar && !vaiFalar) ui.postDelayed(this::continuarConversa, 1500);
+        if (!vaiFalar) ui.postDelayed(this::continuarConversa, 1500);
     }
 
     /** Mostra no balão e, se `falar`, diz em voz alta. */

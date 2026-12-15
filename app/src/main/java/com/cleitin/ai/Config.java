@@ -35,6 +35,17 @@ public class Config {
     public boolean falar() { return prefs.getBoolean("falar", true); }
     public int maxPassos() { return prefs.getInt("max_passos", 15); }
     public boolean bolha() { return prefs.getBoolean("bolha", true); }
+
+    /** Palavra de ativação ("Cleitin"): serviço que fica ouvindo o nome, com a tela ligada. */
+    public boolean vigia() { return prefs.getBoolean("vigia", false); }
+    public void vigia(boolean ligado) { prefs.edit().putBoolean("vigia", ligado).apply(); }
+
+    public static final String PALAVRAS_PADRAO = "cleitin, cleiton, cleitinho, clayton, cleyton, kleiton, claiton, clinton";
+    public String palavrasAtivacao() {
+        String v = prefs.getString("palavras", "");
+        return v == null || v.trim().isEmpty() ? PALAVRAS_PADRAO : v;
+    }
+    public void palavrasAtivacao(String v) { prefs.edit().putString("palavras", v.trim()).apply(); }
     /** Modo conversa: depois de responder, a bolinha volta a ouvir sozinha. */
     public boolean conversa() { return prefs.getBoolean("conversa", true); }
     public void conversa(boolean ligado) { prefs.edit().putBoolean("conversa", ligado).apply(); }
