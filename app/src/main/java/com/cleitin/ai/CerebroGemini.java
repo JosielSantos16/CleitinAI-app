@@ -1,0 +1,75 @@
+package com.cleitin.ai;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Cérebro gratuito na nuvem: API do Gemini (Google AI Studio), na cota gratuita, sem cartão.
+ * A cota gratuita tem limite de pedidos por dia, e o Google pode usar o conteúdo para melhorar os modelos.
+ */
+public class CerebroGemini extends Cerebro {
+    private static final String BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
+
+    private final String chave;
+    private final String modelo;
+
+    public CerebroGemini(String chave, String modelo) {
+        this.chave = chave;
+        this.modelo = modelo;
+    }
+
+    @Override
+    public String nome() { return "Gemini grátis (" + modelo + ")"; }
+
+    @Override
+    public String perguntar(String sistema, String mensagem) throws Exception {
+        JSONObject corpo = new JSONObject();
+        corpo.put("systemInstruction", new JSONObject().put("parts",
+                new JSONArray().put(new JSONObject().put("text", sistema))));
+        corpo.put("contents", new JSONArray().put(new JSONObject()
+                .put("role", "user")
+                .put("parts", new JSONArray().put(new JSONObject().put("text", mensagem)))));
+        corpo.put("generationConfig", new JSONObject()
+                .put("temperature", 0.1)
+                .put("maxOutputTokens", 2048)
+                .put("responseMimeType", "application/json"));
+
+        Map<String, String> cab = new HashMap<>();
+        cab.put("x-goog-api-key", chave);
+        String resposta;
+        try {
+            resposta = postJson(BASE + modelo + ":generateContent", corpo.toString(), cab, 60000);
+        } catch (Exception e) {
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("HTTP 429")) throw new Exception("a cota gratuita do Gemini acabou por agora; tente mais tarde");
+            if (m.contains("HTTP 404")) throw new Exception("o modelo \"" + modelo + "\" não existe; confira o nome no AI Studio");
+            if (m.contains("HTTP 400") || m.contains("HTTP 403")) throw new Exception("a chave do Gemini foi recusada; confira nas Configurações");
+            throw e;
+        }
+        JSONObject json = new JSONObject(resposta);
+        chamadas++;
+        JSONObject uso = json.optJSONObject("usageMetadata");
+        if (uso != null) {
+            tokensEntrada += uso.optInt("promptTokenCount", 0);
+            tokensSaida += uso.optInt("candidatesTokenCount", 0);
+        }
+        JSONArray candidatos = json.optJSONArray("candidates");
+        if (candidatos == null || candidatos.length() == 0) throw new Exception("o Gemini não respondeu");
+        JSONObject conteudo = candidatos.getJSONObject(0).optJSONObject("content");
+        StringBuilder texto = new StringBuilder();
+        if (conteudo != null && conteudo.optJSONArray("parts") != null) {
+            JSONArray partes = conteudo.getJSONArray("parts");
+            for (int i = 0; i < partes.length(); i++) {
+                JSONObject p = partes.getJSONObject(i);
+                if (!p.optBoolean("thought", false)) texto.append(p.optString("text", ""));
+            }
+        }
+        return texto.toString();
+    }
+
+    @Override
+    protected String custoEstimado() { return "custo: grátis (cota gratuita do Gemini)"; }
+}

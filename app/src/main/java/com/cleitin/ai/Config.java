@@ -8,9 +8,11 @@ public class Config {
     public static final String CEREBRO_NENHUM = "nenhum";
     public static final String CEREBRO_CLAUDE = "claude";
     public static final String CEREBRO_OLLAMA = "ollama";
+    public static final String CEREBRO_GEMINI = "gemini";
 
     public static final String MODELO_CLAUDE_PADRAO = "claude-haiku-5-5";
     public static final String MODELO_OLLAMA_PADRAO = "qwen2.5:3b";
+    public static final String MODELO_GEMINI_PADRAO = "gemini-flash-lite-latest";
 
     private final SharedPreferences prefs;
 
@@ -23,6 +25,13 @@ public class Config {
     public String modeloClaude() { return vazioOu(prefs.getString("modelo_claude", ""), MODELO_CLAUDE_PADRAO); }
     public String urlOllama() { return prefs.getString("url_ollama", "").trim(); }
     public String modeloOllama() { return vazioOu(prefs.getString("modelo_ollama", ""), MODELO_OLLAMA_PADRAO); }
+    public String chaveGemini() { return prefs.getString("chave_gemini", "").trim(); }
+    public String modeloGemini() { return vazioOu(prefs.getString("modelo_gemini", ""), MODELO_GEMINI_PADRAO); }
+
+    public void salvarGemini(String chave, String modelo) {
+        prefs.edit().putString("chave_gemini", chave.trim()).putString("modelo_gemini", modelo.trim()).apply();
+    }
+
     public boolean falar() { return prefs.getBoolean("falar", true); }
     public int maxPassos() { return prefs.getInt("max_passos", 15); }
     public boolean bolha() { return prefs.getBoolean("bolha", true); }
@@ -49,6 +58,9 @@ public class Config {
         String c = cerebro();
         if (CEREBRO_CLAUDE.equals(c) && !chaveClaude().isEmpty()) {
             return new CerebroClaude(chaveClaude(), modeloClaude());
+        }
+        if (CEREBRO_GEMINI.equals(c) && !chaveGemini().isEmpty()) {
+            return new CerebroGemini(chaveGemini(), modeloGemini());
         }
         if (CEREBRO_OLLAMA.equals(c) && !urlOllama().isEmpty()) {
             return new CerebroOllama(urlOllama(), modeloOllama());

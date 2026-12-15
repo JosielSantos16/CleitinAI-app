@@ -34,6 +34,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 **Entende do seu jeito (com cérebro ligado):** quando a frase não bate com nenhum comando, o Cleitin faz **uma** pergunta rápida ao cérebro para traduzir: "quero ouvir Legião Urbana" → "toca Legião Urbana no Spotify", "tá muito alto" → "diminui o volume", "some com o WhatsApp" → "fecha o WhatsApp". Só se não houver comando equivalente ele usa o modo agente. Nomes de apps com erro de digitação ("whatsaap") também são reconhecidos.
 
 **Modo agente (opcional):** qualquer outro pedido vai para um cérebro de IA, que lê a tela, decide a próxima ação e repete (até 15 passos):
+- **Gemini** (nuvem, **grátis**): chave criada em aistudio.google.com com uma conta Google, sem cartão. A cota grátis tem limite diário, e o Google pode usar o conteúdo enviado para melhorar os modelos.
 - **Claude** (nuvem): precisa de uma chave da API da Anthropic. Com o Haiku, menos de 1 centavo de dólar por tarefa.
 - **Ollama** (grátis): roda no notebook e o celular acessa pelo Wi-Fi.
 

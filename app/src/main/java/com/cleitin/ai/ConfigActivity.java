@@ -22,7 +22,7 @@ public class ConfigActivity extends Activity {
 
     private Config config;
     private RadioGroup grupo;
-    private EditText chave, modeloClaude, url, modeloOllama, passos;
+    private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini;
     private CheckBox falar, conversa;
     private TextView resultadoTeste;
 
@@ -45,14 +45,26 @@ public class ConfigActivity extends Activity {
 
         grupo = new RadioGroup(this);
         RadioButton rNenhum = radio("Nenhum: só comandos rápidos (grátis)", 1);
+        RadioButton rGemini = radio("Gemini (nuvem, grátis com conta Google)", 4);
         RadioButton rClaude = radio("Claude (nuvem, centavos por tarefa)", 2);
         RadioButton rOllama = radio("Ollama no notebook pelo Wi-Fi (grátis)", 3);
         grupo.addView(rNenhum);
+        grupo.addView(rGemini);
         grupo.addView(rClaude);
         grupo.addView(rOllama);
         l.addView(grupo);
         String c = config.cerebro();
-        grupo.check(Config.CEREBRO_CLAUDE.equals(c) ? 2 : Config.CEREBRO_OLLAMA.equals(c) ? 3 : 1);
+        grupo.check(Config.CEREBRO_CLAUDE.equals(c) ? 2 : Config.CEREBRO_OLLAMA.equals(c) ? 3
+                : Config.CEREBRO_GEMINI.equals(c) ? 4 : 1);
+
+        titulo(l, "Gemini (grátis)");
+        texto(l, "1. No navegador, entre em aistudio.google.com com sua conta Google.\n"
+                + "2. Toque em \"Get API key\" → \"Create API key\" e copie a chave.\n"
+                + "3. Cole aqui. Não precisa de cartão. A cota grátis tem limite de pedidos por dia, e o Google pode usar "
+                + "o que é enviado para melhorar os modelos dele (no modo agente, isso inclui o texto da tela).");
+        chaveGemini = campo(l, "Chave do Gemini (AIza...)", config.chaveGemini(), true);
+        modeloGemini = campo(l, "Modelo (padrão: " + Config.MODELO_GEMINI_PADRAO + ")",
+                config.modeloGemini().equals(Config.MODELO_GEMINI_PADRAO) ? "" : config.modeloGemini(), false);
 
         titulo(l, "Claude");
         texto(l, "Crie uma chave em console.anthropic.com (é paga à parte da assinatura do Claude; o Haiku custa "
@@ -112,7 +124,8 @@ public class ConfigActivity extends Activity {
 
     private void salvarTudo() {
         int sel = grupo.getCheckedRadioButtonId();
-        String cerebro = sel == 2 ? Config.CEREBRO_CLAUDE : sel == 3 ? Config.CEREBRO_OLLAMA : Config.CEREBRO_NENHUM;
+        String cerebro = sel == 2 ? Config.CEREBRO_CLAUDE : sel == 3 ? Config.CEREBRO_OLLAMA
+                : sel == 4 ? Config.CEREBRO_GEMINI : Config.CEREBRO_NENHUM;
         int max;
         try {
             max = Math.max(3, Math.min(30, Integer.parseInt(passos.getText().toString().trim())));
@@ -122,13 +135,14 @@ public class ConfigActivity extends Activity {
         config.salvar(cerebro, chave.getText().toString(), modeloClaude.getText().toString(),
                 url.getText().toString(), modeloOllama.getText().toString(), falar.isChecked(), max);
         config.conversa(conversa.isChecked());
+        config.salvarGemini(chaveGemini.getText().toString(), modeloGemini.getText().toString());
     }
 
     private void testar() {
         salvarTudo();
         Cerebro c = config.criarCerebro();
         if (c == null) {
-            resultadoTeste.setText("Nenhum cérebro configurado: escolha Claude (com chave) ou Ollama (com IP).");
+            resultadoTeste.setText("Nenhum cérebro configurado: escolha Gemini ou Claude (com chave) ou Ollama (com IP).");
             return;
         }
         resultadoTeste.setText("Testando " + c.nome() + "…");
