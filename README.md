@@ -38,6 +38,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 **Palavra de ativação "Cleitin":** em Configurações → Palavra de ativação. Um reconhecedor **offline** ([Vosk](https://alphacephei.com/vosk/), modelo pequeno em português) fica esperando o nome, só com a tela ligada; quando ouve, a bolinha começa a ouvir no modo conversa. O áudio não sai do celular. O Android mostra uma notificação fixa enquanto o microfone está em uso. As palavras que acordam o Cleitin são configuráveis, e o botão "O que ele ouviu por último" ajuda a descobrir como o Vosk escreve o nome.
 
 **Modo agente (opcional):** qualquer outro pedido vai para um cérebro de IA, que lê a tela, decide a próxima ação e repete (até 15 passos):
+- **Automático (recomendado)**: fila de cérebros grátis. Usa o Gemini; quando a cota dele acaba ou ele fica sobrecarregado, passa sozinho para o **Groq** (grátis, sem cartão) e depois para o **Ollama** do notebook. Um cérebro sem cota fica de lado por 15 minutos.
 - **Gemini** (nuvem, **grátis**): chave criada em aistudio.google.com com uma conta Google, sem cartão. A cota grátis tem limite diário, e o Google pode usar o conteúdo enviado para melhorar os modelos.
 - **Claude** (nuvem): precisa de uma chave da API da Anthropic. Com o Haiku, menos de 1 centavo de dólar por tarefa.
 - **Ollama** (grátis): roda no notebook e o celular acessa pelo Wi-Fi.

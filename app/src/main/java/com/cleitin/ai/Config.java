@@ -9,6 +9,8 @@ public class Config {
     public static final String CEREBRO_CLAUDE = "claude";
     public static final String CEREBRO_OLLAMA = "ollama";
     public static final String CEREBRO_GEMINI = "gemini";
+    /** Fila de cérebros grátis: Gemini (dois modelos), Groq e Ollama, pulando o que estiver sem cota. */
+    public static final String CEREBRO_FILA = "fila";
 
     public static final String MODELO_CLAUDE_PADRAO = "claude-haiku-5-5";
     public static final String MODELO_OLLAMA_PADRAO = "qwen2.5:3b";
@@ -16,6 +18,7 @@ public class Config {
     public static final String MODELO_GEMINI_PADRAO = "gemini-flash-latest";
     /** Modelo rápido: usado para entender frases (uma chamada curta). */
     public static final String MODELO_GEMINI_RAPIDO_PADRAO = "gemini-flash-lite-latest";
+    public static final String MODELO_GROQ_PADRAO = "openai/gpt-oss-120b";
 
     private final SharedPreferences prefs;
 
@@ -40,8 +43,29 @@ public class Config {
                 .putString("modelo_gemini_rapido", modeloRapido.trim()).apply();
     }
 
+    public String chaveGroq() { return prefs.getString("chave_groq", "").trim(); }
+    public String modeloGroq() { return vazioOu(prefs.getString("modelo_groq", ""), MODELO_GROQ_PADRAO); }
+
+    public void salvarGroq(String chave, String modelo) {
+        prefs.edit().putString("chave_groq", chave.trim()).putString("modelo_groq", modelo.trim()).apply();
+    }
+
+    /** Monta a fila com o que estiver configurado. `rapido`: começa pelo modelo mais rápido. */
+    private Cerebro fila(boolean rapido) {
+        java.util.List<Cerebro> f = new java.util.ArrayList<>();
+        Cerebro lite = chaveGemini().isEmpty() ? null : new CerebroGemini(chaveGemini(), modeloGeminiRapido());
+        Cerebro flash = chaveGemini().isEmpty() ? null : new CerebroGemini(chaveGemini(), modeloGemini());
+        Cerebro groq = chaveGroq().isEmpty() ? null : new CerebroGroq(chaveGroq(), modeloGroq());
+        Cerebro ollama = urlOllama().isEmpty() ? null : new CerebroOllama(urlOllama(), modeloOllama());
+        Cerebro[] ordem = rapido ? new Cerebro[]{lite, groq, flash, ollama} : new Cerebro[]{flash, groq, lite, ollama};
+        for (Cerebro c : ordem) if (c != null) f.add(c);
+        if (f.isEmpty()) return null;
+        return new CerebroFila(f);
+    }
+
     /** Cérebro para entender frases: o mais rápido disponível (no Gemini, o Flash-Lite). */
     public Cerebro criarCerebroRapido() {
+        if (CEREBRO_FILA.equals(cerebro())) return fila(true);
         if (CEREBRO_GEMINI.equals(cerebro()) && !chaveGemini().isEmpty()) {
             return new CerebroGemini(chaveGemini(), modeloGeminiRapido());
         }
@@ -83,6 +107,7 @@ public class Config {
     /** Devolve o cérebro configurado, ou null se o modo agente está desligado / incompleto. */
     public Cerebro criarCerebro() {
         String c = cerebro();
+        if (CEREBRO_FILA.equals(c)) return fila(false);
         if (CEREBRO_CLAUDE.equals(c) && !chaveClaude().isEmpty()) {
             return new CerebroClaude(chaveClaude(), modeloClaude());
         }

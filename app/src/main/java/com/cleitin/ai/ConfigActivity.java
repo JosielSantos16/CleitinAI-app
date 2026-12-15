@@ -22,7 +22,8 @@ public class ConfigActivity extends Activity {
 
     private Config config;
     private RadioGroup grupo;
-    private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini, modeloGeminiRapido;
+    private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini, modeloGeminiRapido,
+            chaveGroq, modeloGroq;
     private CheckBox falar, conversa, vigia;
     private EditText palavras;
     private TextView ouvido;
@@ -47,17 +48,21 @@ public class ConfigActivity extends Activity {
 
         grupo = new RadioGroup(this);
         RadioButton rNenhum = radio("Nenhum: só comandos rápidos (grátis)", 1);
-        RadioButton rGemini = radio("Gemini (nuvem, grátis com conta Google)", 4);
+        RadioButton rFila = radio("Automático: vários grátis em fila (recomendado)", 5);
+        RadioButton rGemini = radio("Só o Gemini (nuvem, grátis com conta Google)", 4);
         RadioButton rClaude = radio("Claude (nuvem, centavos por tarefa)", 2);
         RadioButton rOllama = radio("Ollama no notebook pelo Wi-Fi (grátis)", 3);
         grupo.addView(rNenhum);
+        grupo.addView(rFila);
         grupo.addView(rGemini);
         grupo.addView(rClaude);
         grupo.addView(rOllama);
         l.addView(grupo);
         String c = config.cerebro();
         grupo.check(Config.CEREBRO_CLAUDE.equals(c) ? 2 : Config.CEREBRO_OLLAMA.equals(c) ? 3
-                : Config.CEREBRO_GEMINI.equals(c) ? 4 : 1);
+                : Config.CEREBRO_GEMINI.equals(c) ? 4 : Config.CEREBRO_FILA.equals(c) ? 5 : 1);
+        texto(l, "Automático: usa o Gemini; quando a cota grátis dele acaba ou ele fica sobrecarregado, passa sozinho "
+                + "para o Groq e depois para o Ollama do notebook (se configurados). Preencha as chaves abaixo.");
 
         titulo(l, "Gemini (grátis)");
         texto(l, "1. No navegador, entre em aistudio.google.com com sua conta Google.\n"
@@ -70,6 +75,14 @@ public class ConfigActivity extends Activity {
                 config.modeloGeminiRapido().equals(Config.MODELO_GEMINI_RAPIDO_PADRAO) ? "" : config.modeloGeminiRapido(), false);
         modeloGemini = campo(l, "Modelo esperto (padrão: " + Config.MODELO_GEMINI_PADRAO + ")",
                 config.modeloGemini().equals(Config.MODELO_GEMINI_PADRAO) ? "" : config.modeloGemini(), false);
+
+        titulo(l, "Groq (grátis)");
+        texto(l, "1. No navegador, entre em console.groq.com (dá para entrar com a conta Google).\n"
+                + "2. Vá em \"API Keys\" → \"Create API Key\" e copie a chave (começa com gsk_).\n"
+                + "3. Cole aqui. Não precisa de cartão; a cota grátis tem limite por dia.");
+        chaveGroq = campo(l, "Chave do Groq (gsk_...)", config.chaveGroq(), true);
+        modeloGroq = campo(l, "Modelo (padrão: " + Config.MODELO_GROQ_PADRAO + ")",
+                config.modeloGroq().equals(Config.MODELO_GROQ_PADRAO) ? "" : config.modeloGroq(), false);
 
         titulo(l, "Claude");
         texto(l, "Crie uma chave em console.anthropic.com (é paga à parte da assinatura do Claude; o Haiku custa "
@@ -154,7 +167,7 @@ public class ConfigActivity extends Activity {
     private void salvarTudo() {
         int sel = grupo.getCheckedRadioButtonId();
         String cerebro = sel == 2 ? Config.CEREBRO_CLAUDE : sel == 3 ? Config.CEREBRO_OLLAMA
-                : sel == 4 ? Config.CEREBRO_GEMINI : Config.CEREBRO_NENHUM;
+                : sel == 4 ? Config.CEREBRO_GEMINI : sel == 5 ? Config.CEREBRO_FILA : Config.CEREBRO_NENHUM;
         int max;
         try {
             max = Math.max(3, Math.min(30, Integer.parseInt(passos.getText().toString().trim())));
@@ -166,6 +179,7 @@ public class ConfigActivity extends Activity {
         config.conversa(conversa.isChecked());
         config.salvarGemini(chaveGemini.getText().toString(), modeloGemini.getText().toString(),
                 modeloGeminiRapido.getText().toString());
+        config.salvarGroq(chaveGroq.getText().toString(), modeloGroq.getText().toString());
         config.palavrasAtivacao(palavras.getText().toString());
         config.vigia(vigia.isChecked());
         aplicarVigia(this, config);
