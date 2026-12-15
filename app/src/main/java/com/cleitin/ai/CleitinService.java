@@ -363,7 +363,7 @@ public class CleitinService extends AccessibilityService {
                     }
                 }
                 if (!lista.performAction(acao)) break; // fim da lista
-                android.os.SystemClock.sleep(450);
+                android.os.SystemClock.sleep(300);
             }
         }
         return "Rolei a lista toda e não achei " + descricao + ".";
