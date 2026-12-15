@@ -118,10 +118,37 @@ public class Regras {
     private static Pattern p(String regex) { return Pattern.compile(regex); }
 
     // ================================================================ entrada
+    /**
+     * Entende o pedido sem IA: primeiro como foi dito; depois com os sinônimos trocados ("bota minha lista X" ->
+     * "toca minha playlist X"); depois como conta/data ("quanto é 17 vezes 23", "qual minha idade se nasci em 2002");
+     * por fim, pelo comando mais parecido ("tá muito escuro aqui" -> "liga a lanterna").
+     */
     public String tentar(String comando) {
+        String r = tentarDireto(comando);
+        if (r != null) return r;
+        String canonico = Entendedor.canonizar(comando);
+        if (!canonico.isEmpty() && !canonico.equals(normalizar(comando))) {
+            r = tentarDireto(canonico);
+            if (r != null) return r;
+        }
+        r = Calculadora.responder(canonico.isEmpty() ? normalizar(comando) : canonico);
+        if (r != null) { entendido = "conta"; return r; }
+        String parecido = Entendedor.porSemelhanca(comando);
+        if (parecido != null) {
+            r = tentarDireto(parecido);
+            if (r != null) { entendido = parecido; return r; }
+        }
+        return null;
+    }
+
+    /** Quando entendeu por semelhança, qual comando ele achou que era (para mostrar "entendi: ..."). */
+    public String entendido;
+
+    private String tentarDireto(String comando) {
         acaoPendente = null;
         perguntaPendente = null;
         abriuAlgo = false;
+        entendido = null;
         preparar(comando);
         if (texto.isEmpty()) return null;
         String r;
@@ -140,6 +167,8 @@ public class Regras {
         if ((r = ligacao()) != null) return r;
         if ((r = youtube()) != null) return r;
         if ((r = livro()) != null) return r;
+        if ((r = camera()) != null) return r;
+        if ((r = traduzir()) != null) return r;
         if ((r = tela()) != null) return r;
         if ((r = spotifyEspecial()) != null) return r;
         if ((r = spotify()) != null) return r;
@@ -863,6 +892,57 @@ public class Regras {
         return "Procurando o livro \"" + livro + "\"" + (c.isEmpty() ? "" : ", capítulo de " + c) + "…";
     }
 
+    // ================================================================ câmera
+    private static final Pattern CAMERA = p("^(?<o>tira (uma )?foto|tira (uma )?selfie|grava (um )?video|abre (a )?camera( frontal| de selfie)?|"
+            + "camera( frontal)?|selfie)$");
+
+    private String camera() {
+        Matcher m = CAMERA.matcher(texto);
+        if (!m.matches()) return null;
+        String o = m.group("o");
+        boolean video = o.contains("video");
+        boolean frente = o.contains("selfie") || o.contains("frontal");
+        Intent i = new Intent(video ? android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA
+                : android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+        if (frente) {
+            i.putExtra("android.intent.extras.CAMERA_FACING", 1)
+             .putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+             .putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
+        }
+        if (!abrir(i)) return "Não consegui abrir a câmera.";
+        return video ? "Câmera de vídeo aberta." : frente ? "Câmera de selfie aberta." : "Câmera aberta.";
+    }
+
+    // ================================================================ tradutor
+    private static final String IDIOMAS = "(?<l>ingles|espanhol|frances|italiano|alemao|japones|chines|coreano|russo|portugues|"
+            + "arabe|holandes|hebraico|hindi|turco|grego|polones|latim|esperanto)";
+    private static final Pattern TRADUZ = p("^(traduz|traduza|traduzir|traducao de|tradua)( ai| pra mim)?:? (?<t>.+?) "
+            + "(para|pro|pra|em|no) (o )?" + IDIOMAS + "$");
+    private static final Pattern COMO_DIZ = p("^como (e que )?(se )?(diz|fala|escreve|falo|digo|escrevo) (?<t>.+?) em " + IDIOMAS + "$");
+    private static final Map<String, String> COD_IDIOMA = new HashMap<>();
+    static {
+        String[][] c = {{"ingles", "en"}, {"espanhol", "es"}, {"frances", "fr"}, {"italiano", "it"}, {"alemao", "de"},
+                {"japones", "ja"}, {"chines", "zh-CN"}, {"coreano", "ko"}, {"russo", "ru"}, {"portugues", "pt"},
+                {"arabe", "ar"}, {"holandes", "nl"}, {"hebraico", "iw"}, {"hindi", "hi"}, {"turco", "tr"}, {"grego", "el"},
+                {"polones", "pl"}, {"latim", "la"}, {"esperanto", "eo"}};
+        for (String[] x : c) COD_IDIOMA.put(x[0], x[1]);
+    }
+
+    private String traduzir() {
+        Matcher m = TRADUZ.matcher(texto);
+        if (!m.matches()) { m = COMO_DIZ.matcher(texto); if (!m.matches()) return null; }
+        String t = trecho(m, "t").replaceAll("^[\"“']|[\"”']$", "");
+        String l = m.group("l");
+        Uri u = Uri.parse("https://translate.google.com/?sl=auto&tl=" + COD_IDIOMA.get(l) + "&op=translate&text=" + Uri.encode(t));
+        Intent i = new Intent(Intent.ACTION_VIEW, u);
+        if (instalado("com.google.android.apps.translate")) {
+            Intent app = new Intent(Intent.ACTION_VIEW, u).setPackage("com.google.android.apps.translate");
+            if (abrir(app)) return "Traduzindo \"" + t + "\" para " + l + ".";
+        }
+        if (abrir(i)) return "Traduzindo \"" + t + "\" para " + l + ".";
+        return "Não consegui abrir o tradutor.";
+    }
+
     // ================================================================ tela atual (sem IA)
     private static final String LETRAS = "(?<letra>[a-z]|a|be|ce|de|e|efe|ge|aga|i|jota|ca|ka|ele|eme|ene|o|pe|que|quê|erre|"
             + "esse|te|u|ve|dabliu|xis|ipsilon|ze)";
@@ -1204,6 +1284,12 @@ public class Regras {
     /** {nome visível, pacote} do app instalado cujo nome bate com o pedido. */
     public static String[] acharAppNoCelular(Context ctx, String nomePedido) {
         PackageManager pm = ctx.getPackageManager();
+        for (String pacote : Entendedor.pacotesDe(nomePedido)) { // "bloco de notas" -> Samsung Notes etc.
+            try {
+                android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pacote, 0);
+                if (pm.getLaunchIntentForPackage(pacote) != null) return new String[]{String.valueOf(pm.getApplicationLabel(ai)), pacote};
+            } catch (PackageManager.NameNotFoundException ignorado) { }
+        }
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> lista = pm.queryIntentActivities(i, 0);
         String alvo = normalizar(nomePedido);

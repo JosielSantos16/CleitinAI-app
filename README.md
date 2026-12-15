@@ -11,6 +11,16 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
   (como se você tivesse falado), confere o app aberto, a música tocando e a tela, mede o tempo e gera um relatório.
   Não testa a voz nem o microfone. Nenhum teste liga de verdade para ninguém.
 
+## Novidades da v1.4 — a "IA própria" (sem internet, sem cota)
+
+- Entende o mesmo pedido dito de jeitos diferentes: troca sinônimos ("bota/põe/quero ouvir" = toca, "zap" = WhatsApp,
+  "conteúdo/assunto/parte que fala de" = capítulo) e compara com exemplos ("tá muito escuro aqui" = liga a lanterna).
+- Calculadora por voz: contas, porcentagem, raiz, potência, números por extenso; idade pelo ano ou data de nascimento;
+  "quantos dias faltam pro natal", "que dia é hoje", "que horas são", "que dia da semana foi...".
+- Abre os apps do dia a dia pelo nome falado (bloco de notas, calculadora, calendário, câmera, Chrome, contatos,
+  Duolingo, galeria, Gmail, Instagram, LinkedIn, Facebook, TikTok, Tradutor, YouCut...).
+- Câmera ("tira uma selfie", "grava um vídeo") e tradutor ("traduz bom dia para inglês", "como se diz obrigado em espanhol").
+
 ## Novidades da v1.3
 
 - Porta de teste pelo cabo (só o ADB consegue usar) e script de teste no celular.

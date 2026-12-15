@@ -5,7 +5,7 @@ Teste do CleitinAI no SEU celular, pelo cabo USB (ADB).
 Uso (no notebook, com o celular ligado no cabo e DESBLOQUEADO):
     python3 testar_no_celular.py              # instala a versão mais nova e testa tudo
     python3 testar_no_celular.py --sem-instalar
-    python3 testar_no_celular.py --so spotify  # só um grupo: basico, apps, tela, spotify, livro, ligacao, ia
+    python3 testar_no_celular.py --so spotify  # só um grupo: basico, entender, apps, tela, spotify, livro, ligacao, ia
     python3 testar_no_celular.py --config     # muda a playlist, o livro, o contato...
 
 No fim sai um relatório (relatorio-AAAA-MM-DD-HHMM.txt) e prints das falhas na pasta "falhas".
@@ -323,18 +323,39 @@ def grupo_ligacao(cfg):
     inicio()
 
 
+def grupo_entender(cfg):
+    print("ENTENDER SEM IA (frases de jeitos diferentes, contas, apps)")
+    inicio()
+    teste("entender", "conta", "quanto é 17 vezes 23", disse(r"391"))
+    teste("entender", "porcentagem", "calcula 20% de 350", disse(r"\b70\b"))
+    teste("entender", "idade pelo ano", "qual minha idade se nasci em 2002", disse(r"anos"))
+    teste("entender", "dias para o natal", "quantos dias faltam pro natal", disse(r"dia|hoje"))
+    teste("entender", "que horas são", "que horas são", disse(r"\d{1,2}:\d{2}"))
+    teste("entender", "tá escuro", "tá muito escuro aqui", disse(r"lanterna"))
+    teste("entender", "apaga a luz", "apaga a luz", disse(r"lanterna|deslig|apag"))
+    teste("entender", "não tô ouvindo", "não tô ouvindo nada", disse(r"volume"))
+    teste("entender", "entra no zap", "entra no zap", no_app(r"whatsapp"))
+    inicio()
+    teste("entender", "tradutor", "traduz bom dia para inglês", no_app(r"translate|chrome|browser"))
+    inicio()
+    apps = ["bloco de notas", "calculadora", "calendário", "câmera", "chrome", "contatos", "duolingo", "galeria",
+            "gmail", "instagram", "linkedin", "facebook", "tiktok", "tradutor", "youcut", "acrobat", "spotify", "youtube"]
+    for app in apps:
+        teste("entender", f"abrir {app}", f"abre o {app}", fora_do(r"launcher|cleitin"), timeout=8)
+        inicio()
+
+
 def grupo_ia(cfg):
     if not cfg.get("ia", True):
         print("IA: desligado na configuração do teste, pulando")
         return
     print("IA (gasta um pouco de cota)")
-    teste("ia", "conta (IA)", "quanto é 17 vezes 23", disse(r"391"), timeout=90, nao_pode=ERRO_COTA)
     teste("ia", "pergunta livre", "me conta uma curiosidade curta sobre o espaço",
           disse(r"🤖"), timeout=90, nao_pode=ERRO_COTA)
     inicio()
 
 
-GRUPOS = {"basico": grupo_basico, "apps": grupo_apps, "tela": grupo_tela, "spotify": grupo_spotify,
+GRUPOS = {"basico": grupo_basico, "entender": grupo_entender, "apps": grupo_apps, "tela": grupo_tela, "spotify": grupo_spotify,
           "livro": grupo_livro, "ligacao": grupo_ligacao, "ia": grupo_ia}
 
 
