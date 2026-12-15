@@ -28,6 +28,8 @@ Ideias escolhidas para as próximas versões, em ordem de chegada (não de prior
 - [ ] **Controlar a TV**: mandar YouTube e músicas para a TV (Chromecast/smart TV).
 - [ ] **Modo emprestado**: por X minutos, bloqueia apps escolhidos (WhatsApp, banco, galeria) voltando para a tela inicial.
 - [ ] **Caderno de ideias**: "Cleitin, ideia: ..." anota na hora (voz ou texto, um toque no widget ou no botão lateral), separado das outras notas; "lê minhas ideias", "ideias dessa semana".
+- [ ] **"Onde eu guardei?"**: "guardei o carregador na gaveta da cozinha" → depois "cadê o carregador?" responde onde e quando.
+- [ ] **Lembrete por contexto**: "me lembra de comprar pão quando eu sair de casa" (saiu do Wi-Fi de casa) ou "quando eu conectar no carro" (Bluetooth).
 - [ ] **Ensinar comando**: tela para criar comandos próprios sem programar ("hora do treino" → volume 15, abre o Spotify, timer de 1 hora).
 
 ## Feito
