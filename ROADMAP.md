@@ -1,5 +1,8 @@
 # Roadmap do CleitinAI
 
+## Visão: um Cleitin para cada pessoa
+Como o Pou, cada pessoa tem o *seu* Cleitin: ele nasce sabendo pouco e vai aprendendo o jeito, os apelidos, as rotinas e os hábitos do dono. Cada um escolhe o nome e a aparência, e o Cleitin "cresce" conforme é ensinado. O da mãe fala devagar e ensina passo a passo; o do dev é técnico e direto. Tudo que ele aprende fica no celular da pessoa.
+
 Ideias escolhidas para as próximas versões, em ordem de chegada (não de prioridade).
 
 ## Escolhidas
