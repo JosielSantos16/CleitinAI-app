@@ -89,6 +89,7 @@ public class Regras {
         if ((r = whatsapp()) != null) return r;
         if ((r = ligacao()) != null) return r;
         if ((r = youtube()) != null) return r;
+        if ((r = spotify()) != null) return r;
         if ((r = maps()) != null) return r;
         if ((r = google()) != null) return r;
         if ((r = recurso()) != null) return r;
@@ -112,6 +113,7 @@ public class Regras {
             + "• Alarme e timer: \"me acorda às 7\", \"timer de 5 minutos\"\n"
             + "• Ligação: \"liga para Maria\" (abre o discador)\n"
             + "• WhatsApp: \"manda mensagem para Maria dizendo chego já\" (você toca em enviar)\n"
+            + "• Música: \"toca Mamonas Assassinas no Spotify\"\n"
             + "• Pesquisas: \"pesquisa lofi no YouTube\", \"pesquisa clima amanhã\"\n"
             + "• Maps: \"navega até a rodoviária\", \"onde fica o shopping\"\n"
             + "• Básico: voltar, início, recentes, notificações, bloquear tela, tirar print\n"
@@ -518,6 +520,26 @@ public class Regras {
         if (instalado("com.google.android.youtube")) i.setPackage("com.google.android.youtube");
         abrir(i);
         return "Pesquisando \"" + q + "\" no YouTube.";
+    }
+
+    private static final Pattern SPOTIFY = p("^(toca|toque|tocar|coloca|coloque|colocar|poe|por|bota|bote|botar|play|escutar|ouvir) "
+            + "((a|o|as|os|uma|um) )?((musica|musicas|playlist|album|som) )?((de|do|da|dos|das) )?(?<q>.+?)(?<sp> no spotify)?$");
+
+    private String spotify() {
+        Matcher m = SPOTIFY.matcher(texto);
+        if (!m.matches()) return null;
+        boolean pediuSpotify = m.group("sp") != null;
+        if (!pediuSpotify && !instalado("com.spotify.music")) return null;
+        String q = trecho(m, "q");
+        if (q.isEmpty()) return null;
+        Intent i = new Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH")
+                .putExtra(android.app.SearchManager.QUERY, q)
+                .putExtra("android.intent.extra.focus", "vnd.android.cursor.item/*")
+                .setPackage("com.spotify.music");
+        if (abrir(i)) return "Tocando \"" + q + "\" no Spotify.";
+        Intent busca = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(q)));
+        if (abrir(busca)) return "Abri a busca de \"" + q + "\" no Spotify. Toque no resultado para ouvir.";
+        return "O Spotify não está instalado.";
     }
 
     private String google() {

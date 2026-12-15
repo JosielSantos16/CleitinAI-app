@@ -20,6 +20,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "me acorda às 7", "alarme para 6:30", "timer de 5 minutos" | alarme e timer |
 | "liga para Maria" | abre o discador com o número (você toca em ligar) |
 | "manda mensagem para Maria dizendo chego já" | abre o WhatsApp com a mensagem pronta (você toca em enviar) |
+| "toca Mamonas Assassinas no Spotify" | toca direto no Spotify |
 | "pesquisa lofi no YouTube", "pesquisa clima amanhã" | YouTube e Google |
 | "navega até a rodoviária", "onde fica o shopping" | Google Maps |
 | "voltar", "início", "recentes", "notificações", "bloquear tela", "tirar print" | ações do sistema |

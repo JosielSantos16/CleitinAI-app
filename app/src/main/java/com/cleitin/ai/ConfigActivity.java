@@ -101,6 +101,7 @@ public class ConfigActivity extends Activity {
         resultadoTeste.setPadding(0, dp(8), 0, dp(24));
         l.addView(resultadoTeste);
 
+        Telas.respeitarBarras(l, pad);
         setContentView(rolagem);
     }
 

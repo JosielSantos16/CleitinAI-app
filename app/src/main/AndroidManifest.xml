@@ -26,7 +26,7 @@
         android:icon="@drawable/ic_cleitin"
         android:label="CleitinAI"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="true">
 
         <activity

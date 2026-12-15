@@ -182,6 +182,7 @@ public class MainActivity extends Activity {
         entrada.addView(botaoEnviar, lpe);
 
         raiz.addView(entrada);
+        Telas.respeitarBarras(raiz, pad);
         setContentView(raiz);
     }
 
