@@ -1,0 +1,21 @@
+name: Teste da palavra de ativação
+
+on:
+  push:
+    branches: [main]
+    paths: ['ferramentas/teste_voz.py', '.github/workflows/teste-voz.yml']
+  workflow_dispatch:
+
+jobs:
+  voz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng sox > /dev/null
+          pip install -q vosk
+          curl -sSL -o modelo.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+          unzip -q modelo.zip
+      - name: Testar
+        run: python3 ferramentas/teste_voz.py vosk-model-small-pt-0.3
