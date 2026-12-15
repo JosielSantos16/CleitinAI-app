@@ -311,7 +311,8 @@ public class MainActivity extends Activity {
             android.Manifest.permission.RECORD_AUDIO,
             android.Manifest.permission.READ_CONTACTS,
             android.Manifest.permission.READ_CALENDAR,
-            android.Manifest.permission.WRITE_CALENDAR};
+            android.Manifest.permission.WRITE_CALENDAR,
+            android.Manifest.permission.ANSWER_PHONE_CALLS};
 
     private boolean faltaPermissao() {
         for (String p : PERMISSOES) {

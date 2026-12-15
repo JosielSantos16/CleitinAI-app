@@ -23,7 +23,7 @@ public final class Interprete {
             + "alarme para <HH:MM> | timer de <N> minutos\n"
             + "anota <texto> | ideia: <texto> | lê minhas notas | lê minhas ideias | apaga a última nota\n"
             + "marca <evento> <dia> às <hora> | o que eu tenho hoje | o que eu tenho amanhã | o que eu tenho essa semana\n"
-            + "liga para <contato> | manda mensagem para <contato> dizendo <texto>\n"
+            + "liga para <contato> | liga para <contato> no whatsapp | encerra a chamada | manda mensagem para <contato> dizendo <texto>\n"
             + "voltar | início | recentes | notificações | bloquear tela | tirar print | o que você sabe fazer\n"
             + "Exemplos:\n"
             + "\"quero ouvir legião urbana\" -> {\"comando\": \"toca legião urbana no Spotify\"}\n"

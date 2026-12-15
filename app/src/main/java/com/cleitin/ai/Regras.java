@@ -165,7 +165,7 @@ public class Regras {
             + "• Alarme e timer: \"me acorda às 7\", \"timer de 5 minutos\"\n"
             + "• Notas: \"anota comprar pão\", \"ideia: app de ônibus\", \"lê minhas notas\"\n"
             + "• Agenda: \"marca dentista sexta às 15h\", \"o que eu tenho amanhã?\"\n"
-            + "• Ligação: \"liga para Maria\" (abre o discador)\n"
+            + "• Ligação: \"liga para Maria\" (abre o discador), \"liga pra mãe no WhatsApp\", \"encerra a chamada\"\n"
             + "• WhatsApp: \"manda mensagem para Maria dizendo chego já\" (você toca em enviar)\n"
             + "• Música: \"toca Mamonas Assassinas no Spotify\"\n"
             + "• Pesquisas: \"pesquisa lofi no YouTube\", \"pesquisa clima amanhã\"\n"
@@ -186,8 +186,26 @@ public class Regras {
         if (t.matches("^((abre |abrir |mostra |mostrar |puxa )?(as )?notificacoes)$")) return global("notificacoes");
         if (t.matches("^((abre |abrir )?(os )?(ajustes|atalhos) rapidos)$")) return global("rapidos");
         if (t.matches("^(bloquear|bloqueia|bloqueie|trava|travar|apaga|apagar|desliga) (a )?tela$")) return global("bloquear");
+        if (ENCERRAR.matcher(t).matches() && (!t.matches("^\\w+$") || CleitinService.emLigacao(ctx))) return encerrar();
         if (t.matches("^(tira|tirar|tire|bate|bater) (um |uma )?(print|captura( de tela)?|screenshot)$")) return global("print");
         return null;
+    }
+
+    private static final Pattern ENCERRAR = p("^(encerra|encerrar|encerre|desliga|desligar|desligue|termina|terminar|termine|"
+            + "finaliza|finalizar|finalize|corta|cortar|corte|sai|sair|saia)"
+            + "( ((a|essa|esta|da|dessa) )?(chamada|ligacao|videochamada|video chamada|chamada de video))?"
+            + "( (no|do) (whatsapp|zap))?$");
+
+    /** "encerra a chamada", "desliga" (durante uma ligação). */
+    private String encerrar() {
+        CleitinService s = CleitinService.get();
+        if (s == null) return "Para encerrar a chamada preciso do serviço de acessibilidade ligado.";
+        new Thread(() -> {
+            String r = s.encerrarChamada();
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(s, "Cleitin: " + r, android.widget.Toast.LENGTH_SHORT).show());
+        }, "cleitin-encerrar").start();
+        return "Encerrando a chamada…";
     }
 
     private String global(String qual) {
@@ -692,8 +710,14 @@ public class Regras {
         acaoPendente = () -> {
             if (!abrir(i)) abrir(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/")));
         };
-        perguntaPendente = (video ? "Fazer chamada de vídeo" : "Ligar") + " para " + nome + " no WhatsApp?";
-        return perguntaPendente + " Diga sim ou não.";
+        if (!new Config(ctx).confirmarLigacao()) {
+            Runnable ligar = acaoPendente;
+            acaoPendente = null;
+            ligar.run();
+            return (video ? "Chamada de vídeo para " : "Ligando para ") + nome + " no WhatsApp.";
+        }
+        perguntaPendente = (video ? "Chamada de vídeo para " : "Ligar pra ") + nome + "?";
+        return perguntaPendente;
     }
 
     // ================================================================ ligação

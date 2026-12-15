@@ -115,6 +115,7 @@ public class Bolha {
     /** Ação esperando um "sim" (ex.: ligar no WhatsApp). */
     private Runnable pendente;
     private boolean bipar = false;
+    private Button botaoEncerrar;
     private static final java.util.regex.Pattern SIM = java.util.regex.Pattern.compile(
             "^(sim|pode|pode sim|pode ligar|liga|ligar|isso|confirma|confirmo|claro|com certeza|ok|beleza|manda|vai|faz)\\b.*");
     private TextToSpeech tts;
@@ -396,6 +397,9 @@ public class Bolha {
         Button enviar = botaoPainel("Enviar", Tema.DOURADO);
         enviar.setOnClickListener(v -> enviarTexto());
         painel.addView(enviar);
+        botaoEncerrar = botaoPainel("📞 Encerrar", Tema.VERMELHO);
+        botaoEncerrar.setOnClickListener(v -> { fecharTeclado(); processar("encerra a chamada"); });
+        painel.addView(botaoEncerrar);
         Button app = botaoPainel("App", Tema.CARTAO_2);
         app.setOnClickListener(v -> { fecharTeclado(); abrirApp(); });
         painel.addView(app);
@@ -408,7 +412,7 @@ public class Bolha {
         Button b = new Button(servico);
         b.setText(texto);
         b.setAllCaps(false);
-        b.setTextColor(cor == Tema.DOURADO ? Tema.TINTA : Tema.TEXTO);
+        b.setTextColor(cor == Tema.DOURADO ? Tema.TINTA : cor == Tema.VERMELHO ? Color.WHITE : Tema.TEXTO);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setStateListAnimator(null);
@@ -444,6 +448,7 @@ public class Bolha {
             dizer("Não consegui abrir a caixa de texto: " + e.getMessage(), false);
             return;
         }
+        botaoEncerrar.setVisibility(CleitinService.emLigacao(servico) ? View.VISIBLE : View.GONE);
         campoTexto.setText("");
         campoTexto.requestFocus();
         ui.postDelayed(() -> {
@@ -498,6 +503,15 @@ public class Bolha {
     }
 
     private void ouvir() {
+        if (CleitinService.emLigacao(servico)) {
+            // durante uma ligação o Android dá o microfone só para a ligação: eu receberia silêncio
+            conversando = false;
+            pendente = null;
+            dizer("Durante a ligação o Android não me deixa ouvir você. Digite aqui, ou toque em 📞 Encerrar.", false);
+            abrirTeclado();
+            verificarOcioso();
+            return;
+        }
         if (servico.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             conversando = false;
             dizer("Preciso do microfone. Abra o CleitinAI e toque em \"Dar permissões\".", true);
@@ -693,7 +707,7 @@ public class Bolha {
     /** Mostra no balão e, se `falar`, diz em voz alta. */
     private void dizer(String texto, boolean falar) {
         mostrarBalao(texto, falar ? 8000 : 4000);
-        if (falar && ttsPronto && config.falar()) {
+        if (falar && ttsPronto && config.falar() && !CleitinService.emLigacao(servico)) {
             String fala = texto.contains("\n") ? texto.substring(texto.indexOf('\n') + 1) : texto;
             fala = fala.replaceAll("[•“”\"→🤖📝💡📅]", " ");
             if (fala.length() > 300) fala = fala.substring(0, 300);

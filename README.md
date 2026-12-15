@@ -4,6 +4,12 @@ Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele ab
 
 Versão para PC (Python + ADB): projeto `CleitinAI`.
 
+## Novidades da v0.8
+
+- "encerra a chamada" (ou só "desliga" durante uma ligação): encerra ligação normal e do WhatsApp, pelo botão na tela ou pela notificação.
+- Durante uma ligação o Android não deixa nenhum app ouvir o microfone: a bolinha agora avisa isso e abre a caixa de texto com o botão 📞 Encerrar, em vez de dizer "fim da conversa".
+- Opção para ligar no WhatsApp na hora, sem a pergunta "Ligar pra…?" (Configurações).
+
 ## Novidades da v0.7
 
 - Visual novo: tela principal e bolinha com a logo (o "C" dourado que fala); a bolinha anima quando ouve, pensa ou age.

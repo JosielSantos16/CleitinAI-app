@@ -24,7 +24,7 @@ public class ConfigActivity extends Activity {
     private RadioGroup grupo;
     private EditText chave, modeloClaude, url, modeloOllama, passos, chaveGemini, modeloGemini, modeloGeminiRapido,
             chaveGroq, modeloGroq;
-    private CheckBox falar, conversa, vigia;
+    private CheckBox falar, conversa, vigia, confirmar;
     private EditText palavras;
     private TextView ouvido;
     private TextView resultadoTeste;
@@ -138,6 +138,11 @@ public class ConfigActivity extends Activity {
         conversa.setTextColor(Color.WHITE);
         conversa.setChecked(config.conversa());
         l.addView(conversa);
+        confirmar = new CheckBox(this);
+        confirmar.setText("Perguntar \"Ligar para…?\" antes de ligar no WhatsApp (desmarque para ligar na hora)");
+        confirmar.setTextColor(Color.WHITE);
+        confirmar.setChecked(config.confirmarLigacao());
+        l.addView(confirmar);
         passos = campo(l, "Máximo de passos do agente", String.valueOf(config.maxPassos()), false);
         passos.setInputType(InputType.TYPE_CLASS_NUMBER);
 
@@ -181,6 +186,7 @@ public class ConfigActivity extends Activity {
         config.salvar(cerebro, chave.getText().toString(), modeloClaude.getText().toString(),
                 url.getText().toString(), modeloOllama.getText().toString(), falar.isChecked(), max);
         config.conversa(conversa.isChecked());
+        config.confirmarLigacao(confirmar.isChecked());
         config.salvarGemini(chaveGemini.getText().toString(), modeloGemini.getText().toString(),
                 modeloGeminiRapido.getText().toString());
         config.salvarGroq(chaveGroq.getText().toString(), modeloGroq.getText().toString());

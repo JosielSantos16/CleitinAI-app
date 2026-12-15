@@ -313,4 +313,76 @@ public class CleitinService extends AccessibilityService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
         return performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
     }
+
+    // ================================================================ ligações
+    /** Tem uma ligação acontecendo (normal ou do WhatsApp/Telegram)? */
+    public static boolean emLigacao(android.content.Context c) {
+        android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(AUDIO_SERVICE);
+        if (am == null) return false;
+        int m = am.getMode();
+        return m == android.media.AudioManager.MODE_IN_CALL || m == android.media.AudioManager.MODE_IN_COMMUNICATION;
+    }
+
+    private static final java.util.regex.Pattern BOTAO_ENCERRAR = java.util.regex.Pattern.compile(
+            "^(encerrar|finalizar|terminar|desligar)( a)?( chamada( de video| de voz)?| ligacao| videochamada)?$"
+            + "|^end( video| voice)? call$|^hang ?up$|^sair da chamada$");
+
+    /**
+     * Encerra a ligação: primeiro pelo Android (ligação normal), depois tocando no botão vermelho na tela
+     * (WhatsApp e outros) e, se a tela da ligação estiver escondida, pelo botão "Desligar" da notificação.
+     * Chame fora da thread principal: pode esperar a cortina de notificações abrir.
+     */
+    public String encerrarChamada() {
+        if (Build.VERSION.SDK_INT >= 28 && checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try {
+                android.telecom.TelecomManager tm = getSystemService(android.telecom.TelecomManager.class);
+                if (tm != null && tm.endCall()) return "Encerrei a ligação.";
+            } catch (Exception ignorado) { }
+        }
+        if (tocarBotaoEncerrar()) return "Encerrei a chamada.";
+        notificacoes();
+        android.os.SystemClock.sleep(900);
+        boolean ok = tocarBotaoEncerrar();
+        android.os.SystemClock.sleep(400);
+        voltar(); // fecha a cortina
+        if (ok) return "Encerrei a chamada.";
+        return "Não achei o botão de encerrar. Abra a tela da ligação e peça de novo.";
+    }
+
+    private boolean tocarBotaoEncerrar() {
+        List<AccessibilityNodeInfo> raizes = new ArrayList<>();
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null) raizes.add(r);
+            }
+        } catch (Exception ignorado) { }
+        AccessibilityNodeInfo ativa = getRootInActiveWindow();
+        if (ativa != null) raizes.add(ativa);
+        for (AccessibilityNodeInfo r : raizes) {
+            if (r.getPackageName() != null && getPackageName().contentEquals(r.getPackageName())) continue;
+            AccessibilityNodeInfo botao = acharEncerrar(r, 0);
+            if (botao == null) continue;
+            AccessibilityNodeInfo n = botao;
+            while (n != null && !n.isClickable()) n = n.getParent();
+            if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        }
+        return false;
+    }
+
+    private AccessibilityNodeInfo acharEncerrar(AccessibilityNodeInfo n, int prof) {
+        if (n == null || prof > 40) return null;
+        CharSequence d = n.getContentDescription(), t = n.getText();
+        for (CharSequence cs : new CharSequence[]{d, t}) {
+            if (cs == null) continue;
+            String norm = Regras.normalizar(cs.toString()).replaceAll("[^a-z ]", "").trim();
+            if (BOTAO_ENCERRAR.matcher(norm).matches()) return n;
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo achado = acharEncerrar(n.getChild(i), prof + 1);
+            if (achado != null) return achado;
+        }
+        return null;
+    }
 }
