@@ -1,0 +1,1 @@
+package org.vosk.android; public class StorageService { public interface Callback<R> { void onComplete(R r); } public static void unpack(android.content.Context c, String s, String t, Callback<org.vosk.Model> ok, Callback<java.io.IOException> err) {} }

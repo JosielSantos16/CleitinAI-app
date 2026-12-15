@@ -105,6 +105,22 @@ public class Bolha {
         verificarOcioso();
     }
 
+    /** Porta de teste (ADB): processa o texto como se tivesse sido falado. */
+    public void comandoDeTeste(String texto) {
+        ui.post(() -> {
+            if (raiz == null) montar();
+            conversando = false;
+            if (pendente != null) {
+                Runnable acao = pendente;
+                pendente = null;
+                if (SIM.matcher(Regras.normalizar(texto)).matches()) acao.run();
+                dizer("“" + texto + "”\n" + (SIM.matcher(Regras.normalizar(texto)).matches() ? "Certo!" : "Ok, cancelei."), false);
+                return;
+            }
+            processar(texto);
+        });
+    }
+
     /** Se não está ouvindo, conversando nem rodando o agente, devolve o microfone ao vigia. */
     private void verificarOcioso() {
         if (aoFicarOcioso == null) return;
@@ -749,6 +765,7 @@ public class Bolha {
         agente.executar(comando, new Agente.Ouvinte() {
             @Override
             public void progresso(String linha) {
+                Teste.log("AGENTE", linha);
                 ui.post(() -> { if (linha.startsWith("→")) mostrarBalao(linha, 0); });
             }
 
@@ -783,6 +800,7 @@ public class Bolha {
 
     /** Mostra no balão e, se `falar`, diz em voz alta. */
     private void dizer(String texto, boolean falar) {
+        Teste.log("DIZ", texto);
         mostrarBalao(texto, falar ? 8000 : 4000);
         if (falar && ttsPronto && config.falar() && !CleitinService.emLigacao(servico)) {
             String fala = texto.contains("\n") ? texto.substring(texto.indexOf('\n') + 1) : texto;

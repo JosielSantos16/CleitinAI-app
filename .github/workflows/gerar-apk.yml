@@ -24,6 +24,12 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Testes de frases (se algum falhar, o APK não é publicado)
+        run: |
+          JAR=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)/android.jar
+          echo "Usando $JAR"
+          testes/rodar.sh "$JAR"
+
       - name: Baixar o modelo de voz em português (Vosk)
         run: |
           curl -sSL -o modelo.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip

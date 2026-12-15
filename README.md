@@ -4,6 +4,18 @@ Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele ab
 
 Versão para PC (Python + ADB): projeto `CleitinAI`.
 
+## Testes
+
+- **Frases (automático):** a cada mudança, o GitHub roda `testes/rodar.sh` (cada frase tem que virar o comando certo). Se algum falhar, o APK não sai.
+- **No seu celular, pelo cabo USB:** `python3 ferramentas/testar_no_celular.py` instala a versão nova, manda os comandos pelo ADB
+  (como se você tivesse falado), confere o app aberto, a música tocando e a tela, mede o tempo e gera um relatório.
+  Não testa a voz nem o microfone. Nenhum teste liga de verdade para ninguém.
+
+## Novidades da v1.3
+
+- Porta de teste pelo cabo (só o ADB consegue usar) e script de teste no celular.
+- "vai pra tela inicial" agora funciona (antes só "vai para a tela inicial").
+
 ## Novidades da v1.1
 
 - Mistral (plano grátis Experiment) entra na fila de cérebros: muito mais cota.

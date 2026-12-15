@@ -1,0 +1,1 @@
+package com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline; public class PDOutlineItem { public String getTitle() { return null; } public Iterable<PDOutlineItem> children() { return null; } public com.tom_roush.pdfbox.pdmodel.PDPage findDestinationPage(com.tom_roush.pdfbox.pdmodel.PDDocument d) throws java.io.IOException { return null; } }

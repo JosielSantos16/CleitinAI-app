@@ -68,6 +68,12 @@ public class CleitinService extends AccessibilityService {
         bolha.acordar(aoTerminar);
     }
 
+    /** Comando vindo da porta de teste (ADB): passa pelo mesmo caminho de quando você fala com a bolinha. */
+    public void comandoDeTeste(String texto) {
+        if (bolha == null) bolha = new Bolha(this);
+        bolha.comandoDeTeste(texto);
+    }
+
     /** Liga ou desliga a bolinha flutuante (chamado pela tela do app). */
     public void mostrarBolha(boolean ligar) {
         if (bolha == null) bolha = new Bolha(this);

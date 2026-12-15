@@ -183,7 +183,7 @@ public class Regras {
     private String basicos() {
         String t = texto;
         if (t.matches("^(voltar|volta|volte)$")) return global("voltar");
-        if (t.matches("^(inicio|home|tela inicial|vai para (a )?tela inicial|ir para (a )?tela inicial|vai pro inicio)$"))
+        if (t.matches("^(inicio|home|tela inicial|(vai|va|ir|volta|volte|voltar)( (para|pra|pro|a|na|ao))?( a)? (tela inicial|inicio))$"))
             return global("inicio");
         if (t.matches("^((abre |abrir |mostra |mostrar )?(os )?(apps )?recentes)$")) return global("recentes");
         if (t.matches("^((abre |abrir |mostra |mostrar |puxa )?(as )?notificacoes)$")) return global("notificacoes");
@@ -206,7 +206,7 @@ public class Regras {
         new Thread(() -> {
             String r = s.encerrarChamada();
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                    android.widget.Toast.makeText(s, "Cleitin: " + r, android.widget.Toast.LENGTH_SHORT).show());
+                    Teste.avisar(s, "Cleitin: " + r, android.widget.Toast.LENGTH_SHORT).show());
         }, "cleitin-encerrar").start();
         return "Encerrando a chamada…";
     }
@@ -857,7 +857,7 @@ public class Regras {
         final int pg = pagina;
         android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
         new Thread(() -> Livros.abrir(ctx, livro, c, pg, txt -> ui.post(() ->
-                android.widget.Toast.makeText(ctx, "Cleitin: " + txt, android.widget.Toast.LENGTH_LONG).show())),
+                Teste.avisar(ctx, "Cleitin: " + txt, android.widget.Toast.LENGTH_LONG).show())),
                 "cleitin-livro").start();
         abriuAlgo = true;
         return "Procurando o livro \"" + livro + "\"" + (c.isEmpty() ? "" : ", capítulo de " + c) + "…";
@@ -935,7 +935,7 @@ public class Regras {
             try { r = tarefa.call(); } catch (Exception e) { r = "Deu erro: " + e.getMessage(); }
             String fr = r;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                    android.widget.Toast.makeText(ctx, "Cleitin: " + fr, android.widget.Toast.LENGTH_LONG).show());
+                    Teste.avisar(ctx, "Cleitin: " + fr, android.widget.Toast.LENGTH_LONG).show());
         }, "cleitin-tela").start();
     }
 

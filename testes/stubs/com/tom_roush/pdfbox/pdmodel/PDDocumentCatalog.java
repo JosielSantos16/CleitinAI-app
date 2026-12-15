@@ -1,0 +1,1 @@
+package com.tom_roush.pdfbox.pdmodel; public class PDDocumentCatalog { public com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline getDocumentOutline() { return null; } }

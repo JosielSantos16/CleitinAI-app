@@ -1,0 +1,1 @@
+public class TesteArtigo { public static void main(String[] a){ for(String s:new String[]{"minha mãe","a Mãe","a Dani","João","o meu pai","Ana Paula"}) System.out.println(s+" -> "+s.replaceFirst("(?iu)^((o|a|os|as) )?((meu|minha|meus|minhas) )?", "")); } }
