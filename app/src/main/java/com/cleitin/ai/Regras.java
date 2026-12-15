@@ -72,8 +72,19 @@ public class Regras {
         return semAcento(s).toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 
+    /** Erros comuns do reconhecimento de voz: "a nota" -> "anota", "a genda" -> "agenda" etc. */
+    static String corrigirVoz(String s) {
+        String t = s.trim();
+        t = t.replaceFirst("(?iu)^(a|à|há) (nota|note|notar)\\b", "a$2");
+        t = t.replaceFirst("(?iu)^(a|à|há) (genda|gende|gendar)\\b", "a$2");
+        t = t.replaceFirst("(?iu)^(a|à|há) (bre|bra|brir)\\b", "a$2");
+        t = t.replaceFirst("(?iu)^(o|ó) (que voc[eê] sabe)", "o que você sabe");
+        t = t.replaceFirst("(?iu)^(clei?t[ie]n(ho)?|cleiton)[,!]?\\s+", ""); // "Cleitin, anota..."
+        return t;
+    }
+
     private void preparar(String comando) {
-        String o = Normalizer.normalize(comando, Normalizer.Form.NFC).replaceAll("\\s+", " ").trim();
+        String o = Normalizer.normalize(corrigirVoz(comando), Normalizer.Form.NFC).replaceAll("\\s+", " ").trim();
         o = o.replaceAll("[.!?]+$", "").trim();
         String t = semAcento(o).toLowerCase(Locale.ROOT);
         if (t.length() != o.length()) { // por segurança: sem mapeamento de posições
