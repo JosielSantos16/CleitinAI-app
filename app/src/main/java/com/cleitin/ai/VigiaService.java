@@ -64,7 +64,7 @@ public class VigiaService extends Service implements RecognitionListener {
         super.onCreate();
         palavra = padrao(new Config(this).palavrasAtivacao());
         criarCanal();
-        Notification n = notificacao("Diga \"Cleitin\" para falar comigo (só com a tela ligada).");
+        Notification n = notificacao("Diga \"Cleitin\", espere o bip e fale o pedido.");
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
         } else {
@@ -104,11 +104,18 @@ public class VigiaService extends Service implements RecognitionListener {
     private void retomar() {
         if (modelo == null || escuta != null) return;
         try {
-            Recognizer rec = new Recognizer(modelo, 16000.0f);
+            Recognizer rec;
+            try {
+                // Modo "lista de palavras": o Vosk só escolhe entre o nome do Cleitin, palavras de som parecido
+                // e "[unk]" (qualquer outra coisa). Assim ele não confunde "Cleitin" com uma frase qualquer.
+                rec = new Recognizer(modelo, 16000.0f, gramatica());
+            } catch (Exception semLista) {
+                rec = new Recognizer(modelo, 16000.0f);
+            }
             rec.setWords(true); // confiança de cada palavra, para não acordar com barulho
             escuta = new SpeechService(rec, 16000.0f);
             escuta.startListening(this);
-            atualizarNotificacao("Diga \"Cleitin\" para falar comigo.");
+            atualizarNotificacao("Diga \"Cleitin\", espere o bip e fale o pedido.");
         } catch (Exception e) {
             escuta = null;
             atualizarNotificacao("Microfone ocupado; tento de novo em instantes.");
@@ -127,19 +134,23 @@ public class VigiaService extends Service implements RecognitionListener {
     }
 
     /**
-     * Só acorda com a frase completa (não com pedaços), curta (até 4 palavras: "Cleitin", "ei Cleitin")
-     * e com a palavra reconhecida com boa confiança. Barulho, TV e conversa no fundo não acordam.
+     * Só acorda com a frase completa (não com pedaços), curta (até 5 palavras), com o nome logo no começo
+     * ("Cleitin", "ei Cleitin") e reconhecido com boa confiança. "Deixei o leite na mesa" não acorda.
      */
     private void verificar(String json) {
         try {
             JSONObject j = new JSONObject(json);
             String t = j.optString("text", "").trim();
-            if (t.isEmpty()) return;
+            if (t.isEmpty() || t.equals("[unk]")) return;
             ultimoOuvido = t;
             if (System.currentTimeMillis() < ignorarAte) return;
-            String norm = Regras.normalizar(t);
-            if (norm.split(" ").length > 4) return;
-            if (!palavra.matcher(norm).find()) return;
+            String[] tokens = t.toLowerCase(java.util.Locale.ROOT).split("\\s+");
+            if (tokens.length > 5) return;
+            int pos = -1;
+            for (int i = 0; i < Math.min(2, tokens.length); i++) {
+                if (palavra.matcher(Regras.normalizar(tokens[i])).find()) { pos = i; break; }
+            }
+            if (pos < 0) return;
             org.json.JSONArray palavras = j.optJSONArray("result");
             if (palavras != null) {
                 boolean confiante = false;
@@ -152,6 +163,24 @@ public class VigiaService extends Service implements RecognitionListener {
             }
             acordar();
         } catch (Exception ignorado) { }
+    }
+
+    /** Palavras que o Vosk às vezes escreve quando a pessoa diz "Cleitin" (o modelo não conhece o nome). */
+    static final String[] PARECIDAS = {"cleitin", "cleiton", "clayton", "kleiton", "claiton", "cleide", "leite",
+            "leitinho", "leiton", "deitei", "clinton", "cleitinho", "leitão"};
+
+    /** Lista de palavras para o modo gramática do Vosk: as de ativação + as parecidas + "[unk]". */
+    private String gramatica() {
+        java.util.LinkedHashSet<String> todas = new java.util.LinkedHashSet<>();
+        for (String p : new Config(this).palavrasAtivacao().split(",")) {
+            String w = p.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!w.isEmpty()) todas.add(w);
+        }
+        java.util.Collections.addAll(todas, PARECIDAS);
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (String w : todas) a.put(w);
+        a.put("[unk]");
+        return a.toString();
     }
 
     private void acordar() {
@@ -184,7 +213,7 @@ public class VigiaService extends Service implements RecognitionListener {
     static Pattern padrao(String lista) {
         StringBuilder sb = new StringBuilder("\\b(");
         boolean primeiro = true;
-        for (String p : lista.split(",")) {
+        for (String p : (lista + "," + String.join(",", PARECIDAS)).split(",")) {
             String w = Regras.normalizar(p).trim();
             if (w.isEmpty()) continue;
             if (!primeiro) sb.append('|');

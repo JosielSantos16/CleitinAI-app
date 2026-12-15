@@ -36,7 +36,7 @@ public class ConfigActivity extends Activity {
         int pad = dp(16);
 
         ScrollView rolagem = new ScrollView(this);
-        rolagem.setBackgroundColor(Color.parseColor("#111413"));
+        rolagem.setBackgroundColor(Tema.FUNDO);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(pad, pad, pad, pad);
@@ -115,16 +115,17 @@ public class ConfigActivity extends Activity {
                 + "algumas vezes, toque em \"O que ele ouviu\" e acrescente aqui a palavra que aparecer.");
         palavras = campo(l, "Palavras de ativação", config.palavrasAtivacao(), false);
         ouvido = new TextView(this);
-        ouvido.setTextColor(Color.parseColor("#9FE1CB"));
+        ouvido.setTextColor(Tema.CREME);
         ouvido.setPadding(0, dp(4), 0, 0);
         l.addView(ouvido);
         Button verOuvido = new Button(this);
         verOuvido.setText("O que ele ouviu por último");
         verOuvido.setAllCaps(false);
+        Tema.estilo(verOuvido, false);
         verOuvido.setOnClickListener(v -> ouvido.setText(VigiaService.rodando()
                 ? "Último que ouvi: \"" + VigiaService.ultimoOuvido() + "\""
                 : "A palavra de ativação está desligada."));
-        l.addView(verOuvido);
+        l.addView(verOuvido, Tema.margem(this));
 
         titulo(l, "Outros");
         falar = new CheckBox(this);
@@ -143,21 +144,23 @@ public class ConfigActivity extends Activity {
         Button salvar = new Button(this);
         salvar.setText("Salvar");
         salvar.setAllCaps(false);
+        Tema.estilo(salvar, true);
         salvar.setOnClickListener(v -> {
             salvarTudo();
             Toast.makeText(this, "Configurações salvas.", Toast.LENGTH_SHORT).show();
             finish();
         });
-        l.addView(salvar);
+        l.addView(salvar, Tema.margem(this));
 
         Button testar = new Button(this);
         testar.setText("Salvar e testar o cérebro");
         testar.setAllCaps(false);
+        Tema.estilo(testar, false);
         testar.setOnClickListener(v -> testar());
-        l.addView(testar);
+        l.addView(testar, Tema.margem(this));
 
         resultadoTeste = new TextView(this);
-        resultadoTeste.setTextColor(Color.parseColor("#9FE1CB"));
+        resultadoTeste.setTextColor(Tema.CREME);
         resultadoTeste.setPadding(0, dp(8), 0, dp(24));
         l.addView(resultadoTeste);
 
@@ -202,7 +205,7 @@ public class ConfigActivity extends Activity {
                         "Responda exatamente {\"acao\": \"concluido\", \"resposta\": \"Pois não, chefe!\"}");
                 r = "Funcionou! Resposta: " + Cerebro.encurtar(resp, 200) + "\n" + c.resumoUso();
             } catch (Exception e) {
-                r = "Falhou: " + e.getMessage();
+                r = "Falhou: " + Cerebro.semMarcas(e.getMessage());
             }
             String fr = r;
             ui.post(() -> resultadoTeste.setText(fr));
@@ -239,7 +242,7 @@ public class ConfigActivity extends Activity {
         tv.setText(t);
         tv.setTextSize(18);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(Color.parseColor("#9FE1CB"));
+        tv.setTextColor(Tema.CREME);
         tv.setPadding(0, dp(18), 0, dp(4));
         l.addView(tv);
     }
@@ -248,7 +251,7 @@ public class ConfigActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(t);
         tv.setTextSize(13);
-        tv.setTextColor(Color.parseColor("#B3B3B3"));
+        tv.setTextColor(Tema.TEXTO_2);
         tv.setTextIsSelectable(true);
         l.addView(tv);
     }
@@ -264,7 +267,7 @@ public class ConfigActivity extends Activity {
     private EditText campo(LinearLayout l, String dica, String valor, boolean secreto) {
         EditText e = new EditText(this);
         e.setHint(dica);
-        e.setHintTextColor(Color.parseColor("#777777"));
+        e.setHintTextColor(Tema.TEXTO_2);
         e.setTextColor(Color.WHITE);
         e.setSingleLine(true);
         e.setText(valor);

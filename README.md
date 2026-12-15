@@ -4,6 +4,15 @@ Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele ab
 
 Versão para PC (Python + ADB): projeto `CleitinAI`.
 
+## Novidades da v0.7
+
+- Visual novo: tela principal e bolinha com a logo (o "C" dourado que fala); a bolinha anima quando ouve, pensa ou age.
+- "Cleitin" mais fácil de chamar: diga o nome, espere o **bip** e fale o pedido.
+- "liga pra minha mãe" acha o contato mesmo salvo como "Mamãe", "Mainha"... e aceita "Cleitin, ...", "por favor", "você pode ...".
+- Pedidos longos ("abra o Acrobat no livro de gramática no capítulo de conjunções") vão inteiros para o modo agente, sem cortar.
+- Limite da IA grátis: espera o minuto do Google em vez de desistir, e explica quando é o limite do dia.
+- Desde a v0.6 as versões novas instalam por cima (assinatura fixa).
+
 ## O que a v0.1 faz
 
 **Comandos rápidos (grátis, sem IA, na hora):**

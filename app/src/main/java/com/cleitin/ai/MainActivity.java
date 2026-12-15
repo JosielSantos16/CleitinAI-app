@@ -41,8 +41,7 @@ public class MainActivity extends Activity {
     private LinearLayout conversa;
     private ScrollView rolagem;
     private EditText campo;
-    private TextView status;
-    private Button botaoAcessibilidade, botaoParar, botaoEnviar, botaoPermissoes, botaoBolha;
+        private Button botaoAcessibilidade, botaoParar, botaoEnviar, botaoPermissoes, botaoBolha;
     private TextToSpeech tts;
     private boolean ttsPronto = false;
     private Config config;
@@ -62,7 +61,8 @@ public class MainActivity extends Activity {
                 ttsPronto = true;
             }
         });
-        adicionar("cleitin", "Pois não, chefe? Diga um comando ou pergunte \"o que você sabe fazer?\".");
+        adicionar("cleitin", "Pois não, chefe? Fale, digite ou toque numa ideia:");
+        mostrarSugestoes();
         tratarIntent(getIntent());
     }
 
@@ -102,80 +102,114 @@ public class MainActivity extends Activity {
     }
 
     // ================================================================ interface
+    private LinearLayout etiquetas;
+    private BolaView logo;
+
     private void montarTela() {
-        int pad = dp(12);
+        int pad = dp(16);
         LinearLayout raiz = new LinearLayout(this);
         raiz.setOrientation(LinearLayout.VERTICAL);
         raiz.setPadding(pad, pad, pad, pad);
-        raiz.setBackgroundColor(Color.parseColor("#111413"));
+        raiz.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#1A1440"), Tema.FUNDO, Tema.FUNDO}));
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Tema.FUNDO);
 
+        // cabeçalho: logo + nome + engrenagem
+        LinearLayout topo = new LinearLayout(this);
+        topo.setOrientation(LinearLayout.HORIZONTAL);
+        topo.setGravity(Gravity.CENTER_VERTICAL);
+        logo = new BolaView(this);
+        topo.addView(logo, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout nomes = new LinearLayout(this);
+        nomes.setOrientation(LinearLayout.VERTICAL);
+        nomes.setPadding(dp(12), 0, 0, 0);
         TextView titulo = new TextView(this);
         titulo.setText("CleitinAI");
-        titulo.setTextSize(24);
-        titulo.setTypeface(Typeface.DEFAULT_BOLD);
-        titulo.setTextColor(Color.parseColor("#9FE1CB"));
-        raiz.addView(titulo);
+        titulo.setTextSize(22);
+        titulo.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        titulo.setTextColor(Tema.TEXTO);
+        nomes.addView(titulo);
+        TextView sub = new TextView(this);
+        sub.setText("Seu assistente no celular");
+        sub.setTextSize(13);
+        sub.setTextColor(Tema.TEXTO_2);
+        nomes.addView(sub);
+        topo.addView(nomes, new LinearLayout.LayoutParams(0, -2, 1));
+        Button engrenagem = Tema.redondo(this, "⚙", Tema.CARTAO, Tema.CREME, 44);
+        engrenagem.setContentDescription("Configurações");
+        engrenagem.setOnClickListener(v -> startActivity(new Intent(this, ConfigActivity.class)));
+        topo.addView(engrenagem, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        raiz.addView(topo);
 
-        status = new TextView(this);
-        status.setTextSize(13);
-        status.setTextColor(CINZA);
-        status.setPadding(0, dp(2), 0, dp(8));
-        raiz.addView(status);
+        // etiquetas de estado
+        android.widget.HorizontalScrollView rolaEtiquetas = new android.widget.HorizontalScrollView(this);
+        rolaEtiquetas.setHorizontalScrollBarEnabled(false);
+        etiquetas = new LinearLayout(this);
+        etiquetas.setOrientation(LinearLayout.HORIZONTAL);
+        rolaEtiquetas.addView(etiquetas);
+        LinearLayout.LayoutParams lpe0 = new LinearLayout.LayoutParams(-1, -2);
+        lpe0.topMargin = dp(14);
+        raiz.addView(rolaEtiquetas, lpe0);
 
-        LinearLayout linhaBotoes = new LinearLayout(this);
-        linhaBotoes.setOrientation(LinearLayout.HORIZONTAL);
-        botaoAcessibilidade = botao("Ativar acessibilidade", VERDE_ESCURO);
+        // botões de configuração rápida
+        botaoAcessibilidade = Tema.pilula(this, "Ativar acessibilidade", Tema.DOURADO, Tema.TINTA);
         botaoAcessibilidade.setOnClickListener(v -> explicarAcessibilidade());
-        Button botaoConfig = botao("Configurações", Color.parseColor("#2C2C2C"));
-        botaoConfig.setOnClickListener(v -> startActivity(new Intent(this, ConfigActivity.class)));
-        linhaBotoes.addView(botaoAcessibilidade, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams lpc = new LinearLayout.LayoutParams(0, -2, 1);
-        lpc.leftMargin = dp(8);
-        linhaBotoes.addView(botaoConfig, lpc);
-        raiz.addView(linhaBotoes);
+        LinearLayout.LayoutParams lpa = new LinearLayout.LayoutParams(-1, -2);
+        lpa.topMargin = dp(12);
+        raiz.addView(botaoAcessibilidade, lpa);
 
-        LinearLayout linha2 = new LinearLayout(this);
-        linha2.setOrientation(LinearLayout.HORIZONTAL);
-        linha2.setPadding(0, dp(8), 0, 0);
-        botaoPermissoes = botao("Dar permissões", VERDE_ESCURO);
+        LinearLayout linha = new LinearLayout(this);
+        linha.setOrientation(LinearLayout.HORIZONTAL);
+        botaoPermissoes = Tema.pilula(this, "Dar permissões", Tema.DOURADO, Tema.TINTA);
         botaoPermissoes.setOnClickListener(v -> requestPermissions(PERMISSOES, 20));
-        Button botaoNotas = botao("Notas", Color.parseColor("#2C2C2C"));
+        Button botaoNotas = Tema.pilula(this, "📝  Notas", Tema.CARTAO, Tema.TEXTO);
         botaoNotas.setOnClickListener(v -> startActivity(new Intent(this, NotasActivity.class)));
-        botaoBolha = botao("Bolinha", Color.parseColor("#2C2C2C"));
+        botaoBolha = Tema.pilula(this, "Bolinha", Tema.CARTAO, Tema.TEXTO);
         botaoBolha.setOnClickListener(v -> alternarBolha());
-        linha2.addView(botaoPermissoes, new LinearLayout.LayoutParams(0, -2, 1.3f));
+        linha.addView(botaoPermissoes, new LinearLayout.LayoutParams(0, -2, 1.2f));
         LinearLayout.LayoutParams lpn = new LinearLayout.LayoutParams(0, -2, 1);
         lpn.leftMargin = dp(8);
-        linha2.addView(botaoNotas, lpn);
-        LinearLayout.LayoutParams lpbo = new LinearLayout.LayoutParams(0, -2, 1);
+        linha.addView(botaoNotas, lpn);
+        LinearLayout.LayoutParams lpbo = new LinearLayout.LayoutParams(0, -2, 1.2f);
         lpbo.leftMargin = dp(8);
-        linha2.addView(botaoBolha, lpbo);
-        raiz.addView(linha2);
+        linha.addView(botaoBolha, lpbo);
+        LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(-1, -2);
+        lpl.topMargin = dp(10);
+        raiz.addView(linha, lpl);
 
+        // conversa
         rolagem = new ScrollView(this);
+        rolagem.setVerticalScrollBarEnabled(false);
+        rolagem.setFillViewport(true);
         conversa = new LinearLayout(this);
         conversa.setOrientation(LinearLayout.VERTICAL);
-        conversa.setPadding(0, dp(8), 0, dp(8));
+        conversa.setPadding(0, dp(12), 0, dp(8));
         rolagem.addView(conversa);
         raiz.addView(rolagem, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        botaoParar = botao("Parar o agente", Color.parseColor("#A32D2D"));
+        botaoParar = Tema.pilula(this, "■  Parar o agente", Tema.VERMELHO, Color.WHITE);
         botaoParar.setVisibility(View.GONE);
         botaoParar.setOnClickListener(v -> {
             if (agenteAtual != null) agenteAtual.parar();
             adicionar("sistema", "Pedindo para o agente parar…");
         });
-        raiz.addView(botaoParar);
+        raiz.addView(botaoParar, new LinearLayout.LayoutParams(-1, -2));
 
+        // barra de digitar: campo arredondado + microfone + enviar
         LinearLayout entrada = new LinearLayout(this);
         entrada.setOrientation(LinearLayout.HORIZONTAL);
         entrada.setGravity(Gravity.CENTER_VERTICAL);
-        entrada.setPadding(0, dp(6), 0, 0);
+        entrada.setPadding(dp(16), dp(4), dp(6), dp(4));
+        entrada.setBackground(Tema.arredondado(Tema.CARTAO, dp(28), Tema.BORDA, dp(1)));
 
         campo = new EditText(this);
         campo.setHint("Fale ou digite um comando");
-        campo.setHintTextColor(CINZA);
-        campo.setTextColor(Color.WHITE);
+        campo.setHintTextColor(Tema.TEXTO_2);
+        campo.setTextColor(Tema.TEXTO);
+        campo.setTextSize(16);
+        campo.setBackground(null);
         campo.setSingleLine(true);
         campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
@@ -189,63 +223,86 @@ public class MainActivity extends Activity {
         });
         entrada.addView(campo, new LinearLayout.LayoutParams(0, -2, 1));
 
-        Button microfone = botao("🎤", VERDE_ESCURO);
+        Button microfone = Tema.redondo(this, "🎤", Tema.CARTAO_2, Tema.TEXTO, 44);
+        microfone.setContentDescription("Falar");
         microfone.setOnClickListener(v -> ouvir());
-        LinearLayout.LayoutParams lpm = new LinearLayout.LayoutParams(dp(52), -2);
-        lpm.leftMargin = dp(6);
+        LinearLayout.LayoutParams lpm = new LinearLayout.LayoutParams(dp(44), dp(44));
+        lpm.leftMargin = dp(4);
         entrada.addView(microfone, lpm);
 
-        botaoEnviar = botao("Enviar", VERDE);
+        botaoEnviar = Tema.redondo(this, "➤", Tema.DOURADO, Tema.TINTA, 44);
+        botaoEnviar.setContentDescription("Enviar");
         botaoEnviar.setOnClickListener(v -> enviarCampo());
-        LinearLayout.LayoutParams lpe = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams lpe = new LinearLayout.LayoutParams(dp(44), dp(44));
         lpe.leftMargin = dp(6);
         entrada.addView(botaoEnviar, lpe);
 
-        raiz.addView(entrada);
+        LinearLayout.LayoutParams lpen = new LinearLayout.LayoutParams(-1, -2);
+        lpen.topMargin = dp(8);
+        raiz.addView(entrada, lpen);
         Telas.respeitarBarras(raiz, pad);
         setContentView(raiz);
     }
 
-    private Button botao(String texto, int cor) {
-        Button b = new Button(this);
-        b.setText(texto);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        GradientDrawable fundo = new GradientDrawable();
-        fundo.setColor(cor);
-        fundo.setCornerRadius(dp(10));
-        b.setBackground(fundo);
-        b.setPadding(dp(12), dp(8), dp(12), dp(8));
-        return b;
+    /** Sugestões que dá para tocar, logo depois da saudação. */
+    private void mostrarSugestoes() {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        String[] ideias = {"o que você sabe fazer?", "liga a lanterna", "anota comprar pão", "o que eu tenho amanhã?",
+                "toca lofi no Spotify"};
+        for (String ideia : ideias) {
+            TextView t = new TextView(this);
+            t.setText(ideia);
+            t.setTextSize(13);
+            t.setTextColor(Tema.CREME);
+            t.setPadding(dp(14), dp(8), dp(14), dp(8));
+            t.setBackground(Tema.arredondado(Color.TRANSPARENT, dp(18), Tema.BORDA, dp(1)));
+            t.setOnClickListener(v -> processar(ideia));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(8);
+            l.addView(t, lp);
+        }
+        hs.addView(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(10);
+        conversa.addView(hs, lp);
     }
 
     private void adicionar(String quem, String texto) {
         TextView tv = new TextView(this);
         tv.setText(texto);
-        tv.setTextSize(quem.equals("passo") ? 13 : 16);
+        tv.setTextSize(quem.equals("passo") || quem.equals("sistema") ? 13 : 16);
+        tv.setLineSpacing(dp(2), 1f);
         tv.setTextIsSelectable(true);
-        GradientDrawable fundo = new GradientDrawable();
-        fundo.setCornerRadius(dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.topMargin = dp(6);
+        lp.topMargin = dp(8);
+        float r = dp(18);
+        GradientDrawable fundo = new GradientDrawable();
         switch (quem) {
             case "voce":
-                fundo.setColor(Color.parseColor("#0F6E56"));
-                tv.setTextColor(Color.WHITE);
+                fundo.setColor(Tema.DOURADO);
+                fundo.setCornerRadii(new float[]{r, r, dp(4), dp(4), r, r, r, r});
+                tv.setTextColor(Tema.TINTA);
                 lp.gravity = Gravity.END;
-                lp.leftMargin = dp(48);
+                lp.leftMargin = dp(56);
+                tv.setPadding(dp(14), dp(10), dp(14), dp(10));
                 break;
             case "cleitin":
-                fundo.setColor(Color.parseColor("#232826"));
-                tv.setTextColor(Color.parseColor("#E1F5EE"));
-                lp.rightMargin = dp(48);
+                fundo.setColor(Tema.CARTAO);
+                fundo.setStroke(dp(1), Tema.BORDA);
+                fundo.setCornerRadii(new float[]{dp(4), dp(4), r, r, r, r, r, r});
+                tv.setTextColor(Tema.TEXTO);
+                lp.rightMargin = dp(40);
+                tv.setPadding(dp(14), dp(10), dp(14), dp(10));
                 break;
             default: // passo, sistema
                 fundo.setColor(Color.TRANSPARENT);
-                tv.setTextColor(CINZA);
+                tv.setTextColor(Tema.TEXTO_2);
+                tv.setPadding(dp(6), dp(2), dp(6), dp(2));
         }
         tv.setBackground(fundo);
-        tv.setPadding(dp(12), dp(8), dp(12), dp(8));
         conversa.addView(tv, lp);
         rolagem.post(() -> rolagem.fullScroll(View.FOCUS_DOWN));
     }
@@ -287,12 +344,19 @@ public class MainActivity extends Activity {
     private void atualizarStatus() {
         boolean acess = CleitinService.ativo();
         botaoPermissoes.setVisibility(faltaPermissao() ? View.VISIBLE : View.GONE);
-        botaoBolha.setText(config.bolha() ? "Bolinha: on" : "Bolinha: off");
+        botaoBolha.setText(config.bolha() ? "◉  Bolinha: on" : "○  Bolinha: off");
         Cerebro c = config.criarCerebro();
-        status.setText("Acessibilidade: " + (acess ? "ativa ✓" : "desligada")
-                + "   ·   Cérebro: " + (c == null ? "nenhum (só comandos rápidos)" : c.nome())
-                + (VigiaService.rodando() ? "   ·   Ouvindo \"Cleitin\" ✓" : ""));
+        etiquetas.removeAllViews();
+        etiqueta(acess ? "Acessibilidade ✓" : "Acessibilidade desligada", acess);
+        etiqueta(c == null ? "Só comandos rápidos" : (c instanceof CerebroFila ? "IA automática ✓" : "IA: " + c.nome()), c != null);
+        if (VigiaService.rodando()) etiqueta("Ouvindo \"Cleitin\" ✓", true);
         botaoAcessibilidade.setVisibility(acess ? View.GONE : View.VISIBLE);
+    }
+
+    private void etiqueta(String texto, boolean ok) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = dp(6);
+        etiquetas.addView(Tema.etiqueta(this, texto, ok), lp);
     }
 
     private void explicarAcessibilidade() {

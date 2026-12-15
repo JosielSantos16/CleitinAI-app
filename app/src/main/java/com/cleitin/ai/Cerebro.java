@@ -63,7 +63,7 @@ public abstract class Cerebro {
         String resposta = lerTudo(is);
         con.disconnect();
         if (status >= 400) {
-            throw new Exception("HTTP " + status + ": " + encurtar(resposta, 300));
+            throw new Exception("HTTP " + status + ": " + encurtar(resposta, status == 429 ? 3000 : 300));
         }
         return resposta;
     }
@@ -76,6 +76,17 @@ public abstract class Cerebro {
         while ((n = is.read(b)) != -1) buf.write(b, 0, n);
         is.close();
         return buf.toString("UTF-8");
+    }
+
+    /** "[pausa=60]" dentro de uma mensagem de erro: por quantos segundos deixar o cérebro de lado. */
+    static long pausaSugerida(String msg) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[pausa=(\\d+)\\]").matcher(String.valueOf(msg));
+        return m.find() ? Long.parseLong(m.group(1)) : -1;
+    }
+
+    /** Tira as marcas internas ("[pausa=60]") antes de mostrar o erro para a pessoa. */
+    static String semMarcas(String msg) {
+        return String.valueOf(msg).replaceAll("\\s*\\[pausa=\\d+\\]", "");
     }
 
     static String encurtar(String s, int max) {

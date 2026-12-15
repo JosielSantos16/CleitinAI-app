@@ -77,7 +77,7 @@ public class Agente {
                 cerebro.zerarContagem();
                 resposta = rodar(pedido, ouvinte);
             } catch (Exception e) {
-                resposta = "Erro no modo agente: " + Cerebro.encurtar(e.getMessage(), 200);
+                resposta = "Não consegui fazer isso: " + Cerebro.encurtar(Cerebro.semMarcas(e.getMessage()), 400);
             }
             ouvinte.fim(resposta, cerebro.resumoUso());
         }, "cleitin-agente").start();

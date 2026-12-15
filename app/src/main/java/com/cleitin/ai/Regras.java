@@ -85,7 +85,14 @@ public class Regras {
         t = t.replaceFirst("(?iu)^(a|à|há) (genda|gende|gendar)\\b", "a$2");
         t = t.replaceFirst("(?iu)^(a|à|há) (bre|bra|brir)\\b", "a$2");
         t = t.replaceFirst("(?iu)^(o|ó) (que voc[eê] sabe)", "o que você sabe");
-        t = t.replaceFirst("(?iu)^(clei?t[ie]n(ho)?|cleiton)[,!]?\\s+", ""); // "Cleitin, anota..."
+        // "Cleitin, anota...", "ei Cleiton liga pra..." -> tira o nome do começo
+        t = t.replaceFirst("(?iu)^((ei|oi|ok|ô|o|e aí|eai),?\\s+)?(clei?t[ie]n(ho)?|cleiton|cleyton|clayton|kleiton|claiton)[,!.]?\\s+", "");
+        // "por favor" não muda o pedido
+        t = t.replaceAll("(?iu)[,]?\\s*\\bpor favor\\b[,]?", " ").trim();
+        // "você pode ligar pra minha mãe?" -> "ligar pra minha mãe"
+        String semPedido = t.replaceFirst("(?iu)^(voc[eê] |vc |tu )?(pode|poderia|podia|consegue|conseguiria|dá pra|da pra|quero que (voc[eê] )?)\\s*", "");
+        if (!semPedido.equals(t) && semPedido.trim().split("\\s+").length >= 2) t = semPedido.trim();
+        t = t.replaceAll("\\?+$", "").trim();
         return t;
     }
 
@@ -564,8 +571,18 @@ public class Regras {
     /** [nome, número] do contato, ou null. Se precisar de permissão, pede e devolve null com aviso em `avisoContato`. */
     private String avisoContato;
 
+    private static final Map<String, String[]> APELIDOS_FAMILIA = new java.util.HashMap<>();
+    static {
+        String[] mae = {"mae", "mamae", "mainha", "mamis", "mom", "mother", "mama", "minha mae"};
+        String[] pai = {"pai", "papai", "painho", "dad", "father", "papa", "meu pai"};
+        String[] vo = {"vo", "vovo", "vozinha", "avo"};
+        for (String[] g : new String[][]{mae, pai, vo}) for (String n : g) APELIDOS_FAMILIA.put(n, g);
+    }
+
     private String[] contato(String alvo) {
         avisoContato = null;
+        boolean variacao = alvo.startsWith("~");
+        alvo = alvo.replace("~", "");
         alvo = alvo.replaceFirst("(?iu)^((o|a|os|as) )?((meu|minha|meus|minhas) )?", "");
         String digitos = alvo.replaceAll("\\D", "");
         if (digitos.length() >= 8 && !normalizar(alvo).matches(".*[a-z].*")) return new String[]{alvo, alvo};
@@ -596,7 +613,18 @@ public class Regras {
             }
             c.close();
         }
-        if (achados.isEmpty()) { avisoContato = "Não achei \"" + alvo + "\" nos contatos."; return null; }
+        if (achados.isEmpty()) {
+            // "mãe" pode estar salva como "Mamãe", "Mainha", "Mom"...
+            String[] outros = APELIDOS_FAMILIA.get(normalizar(alvo));
+            if (outros != null && !variacao) {
+                for (String o : outros) {
+                    String[] r = contato("~" + o);
+                    if (r != null) return r;
+                }
+            }
+            avisoContato = "Não achei \"" + alvo + "\" nos contatos.";
+            return null;
+        }
         if (achados.size() > 1) {
             // se um nome bate exatamente, usa ele
             for (String[] a : achados) if (normalizar(a[0]).equals(normalizar(alvo))) return a;

@@ -49,7 +49,8 @@ public class Bolha {
     private final Config config;
 
     private LinearLayout raiz;
-    private TextView bola, balao;
+    private BolaView bola;
+    private TextView balao;
     private WindowManager.LayoutParams lp;
     private boolean visivel = false;
 
@@ -94,6 +95,7 @@ public class Bolha {
         if (ouvindo || agente != null) return;
         conversando = true;
         if (ttsPronto) tts.stop();
+        bipar = true; // chamado pelo nome: um bip avisa que já pode falar o pedido
         ouvir();
         verificarOcioso();
     }
@@ -112,6 +114,7 @@ public class Bolha {
 
     /** Ação esperando um "sim" (ex.: ligar no WhatsApp). */
     private Runnable pendente;
+    private boolean bipar = false;
     private static final java.util.regex.Pattern SIM = java.util.regex.Pattern.compile(
             "^(sim|pode|pode sim|pode ligar|liga|ligar|isso|confirma|confirmo|claro|com certeza|ok|beleza|manda|vai|faz)\\b.*");
     private TextToSpeech tts;
@@ -183,24 +186,24 @@ public class Bolha {
         raiz.setOrientation(LinearLayout.HORIZONTAL);
         raiz.setGravity(Gravity.CENTER_VERTICAL);
 
-        bola = new TextView(servico);
-        bola.setText("C");
-        bola.setTextSize(22);
-        bola.setTypeface(Typeface.DEFAULT_BOLD);
-        bola.setTextColor(Color.WHITE);
-        bola.setGravity(Gravity.CENTER);
-        bola.setBackground(circulo(VERDE));
+        bola = new BolaView(servico);
         bola.setElevation(dp(6));
-        raiz.addView(bola, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        bola.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        GradientDrawable sombra = new GradientDrawable();
+        sombra.setShape(GradientDrawable.OVAL);
+        sombra.setColor(Color.parseColor("#3A3070"));
+        bola.setBackground(sombra);
+        raiz.addView(bola, new LinearLayout.LayoutParams(dp(58), dp(58)));
 
         balao = new TextView(servico);
         balao.setTextSize(14);
-        balao.setTextColor(Color.parseColor("#E1F5EE"));
+        balao.setTextColor(Tema.TEXTO);
         balao.setMaxWidth(dp(240));
         balao.setPadding(dp(12), dp(8), dp(12), dp(8));
         GradientDrawable fundo = new GradientDrawable();
-        fundo.setColor(Color.parseColor("#E6232826"));
-        fundo.setCornerRadius(dp(12));
+        fundo.setColor(Color.parseColor("#F21B1638"));
+        fundo.setCornerRadius(dp(16));
+        fundo.setStroke(dp(1), Tema.BORDA);
         balao.setBackground(fundo);
         balao.setVisibility(View.GONE);
         LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(-2, -2);
@@ -366,15 +369,17 @@ public class Bolha {
         painel.setGravity(Gravity.CENTER_VERTICAL);
         painel.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable fundo = new GradientDrawable();
-        fundo.setColor(Color.parseColor("#F2232826"));
+        fundo.setColor(Color.parseColor("#F21B1638"));
         fundo.setCornerRadius(dp(16));
-        fundo.setStroke(dp(1), Color.parseColor("#9FE1CB"));
+        fundo.setStroke(dp(1), Tema.BORDA);
         painel.setBackground(fundo);
 
         campoTexto = new EditText(servico);
         campoTexto.setHint("Digite para o Cleitin");
-        campoTexto.setHintTextColor(Color.parseColor("#9A9A9A"));
-        campoTexto.setTextColor(Color.WHITE);
+        campoTexto.setHintTextColor(Tema.TEXTO_2);
+        campoTexto.setTextColor(Tema.TEXTO);
+        campoTexto.setBackground(null);
+        campoTexto.setPadding(dp(6), dp(8), dp(6), dp(8));
         campoTexto.setSingleLine(true);
         campoTexto.setImeOptions(EditorInfo.IME_ACTION_SEND);
         campoTexto.setOnEditorActionListener((v, acao, ev) -> {
@@ -388,13 +393,13 @@ public class Bolha {
         });
         painel.addView(campoTexto, new LinearLayout.LayoutParams(0, -2, 1));
 
-        Button enviar = botaoPainel("Enviar", VERDE);
+        Button enviar = botaoPainel("Enviar", Tema.DOURADO);
         enviar.setOnClickListener(v -> enviarTexto());
         painel.addView(enviar);
-        Button app = botaoPainel("App", Color.parseColor("#444444"));
+        Button app = botaoPainel("App", Tema.CARTAO_2);
         app.setOnClickListener(v -> { fecharTeclado(); abrirApp(); });
         painel.addView(app);
-        Button fechar = botaoPainel("✕", Color.parseColor("#444444"));
+        Button fechar = botaoPainel("✕", Tema.CARTAO_2);
         fechar.setOnClickListener(v -> fecharTeclado());
         painel.addView(fechar);
     }
@@ -403,13 +408,14 @@ public class Bolha {
         Button b = new Button(servico);
         b.setText(texto);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(cor == Tema.DOURADO ? Tema.TINTA : Tema.TEXTO);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(dp(12), 0, dp(12), 0);
+        b.setStateListAnimator(null);
+        b.setPadding(dp(14), 0, dp(14), 0);
         GradientDrawable g = new GradientDrawable();
         g.setColor(cor);
-        g.setCornerRadius(dp(10));
+        g.setCornerRadius(dp(20));
         b.setBackground(g);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(40));
         lp.leftMargin = dp(6);
@@ -511,8 +517,16 @@ public class Bolha {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         ouvindo = true;
-        bola.setBackground(circulo(VERMELHO));
-        bola.setText("🎤");
+        bola.estado(BolaView.OUVINDO);
+        if (bipar) {
+            bipar = false;
+            try {
+                android.media.ToneGenerator tom = new android.media.ToneGenerator(
+                        android.media.AudioManager.STREAM_NOTIFICATION, 70);
+                tom.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120);
+                ui.postDelayed(tom::release, 400);
+            } catch (Exception ignorado) { }
+        }
         dizer("Ouvindo…", false);
         reconhecedor.startListening(i);
     }
@@ -583,8 +597,7 @@ public class Bolha {
 
     private void pararDeOuvir() {
         ouvindo = false;
-        bola.setBackground(circulo(VERDE));
-        bola.setText("C");
+        bola.estado(BolaView.PRONTO);
     }
 
     // ================================================================ comando
@@ -612,8 +625,7 @@ public class Bolha {
             return;
         }
         // 1) pergunta ao cérebro qual comando conhecido a pessoa quis dizer
-        bola.setBackground(circulo(AMBAR));
-        bola.setText("…");
+        bola.estado(BolaView.PENSANDO);
         dizer("“" + comando + "”\nPensando…", false);
         new Thread(() -> {
             String traduzido = Interprete.traduzir(config.criarCerebroRapido(), comando);
@@ -624,13 +636,11 @@ public class Bolha {
                     try { resp = r2.tentar(traduzido); } catch (Exception ignorado) { }
                 }
                 if (r2.acaoPendente != null) {
-                    bola.setBackground(circulo(VERDE));
-                    bola.setText("C");
+                    bola.estado(BolaView.PRONTO);
                     perguntar("“" + comando + "”\n(entendi: " + traduzido + ")\n" + resp, r2.acaoPendente);
                 } else if (resp != null) {
                     if (r2.abriuAlgo) conversando = false;
-                    bola.setBackground(circulo(VERDE));
-                    bola.setText("C");
+                    bola.estado(BolaView.PRONTO);
                     responder("“" + comando + "”\n(entendi: " + traduzido + ")\n" + resp);
                 } else {
                     // 2) não há comando pronto: modo agente
@@ -642,8 +652,7 @@ public class Bolha {
 
     private void iniciarAgente(String comando, Cerebro cerebro) {
         conversando = false; // o agente mexe nos apps: depois dele, não volta a ouvir sozinho
-        bola.setBackground(circulo(AMBAR));
-        bola.setText("■");
+        bola.estado(BolaView.AGENTE);
         dizer("“" + comando + "”\nModo agente… (toque na bolinha para parar)", false);
         agente = new Agente(servico, cerebro, config.maxPassos());
         agente.executar(comando, new Agente.Ouvinte() {
@@ -656,8 +665,7 @@ public class Bolha {
             public void fim(String resposta, String uso) {
                 ui.post(() -> {
                     agente = null;
-                    bola.setBackground(circulo(VERDE));
-                    bola.setText("C");
+                    bola.estado(BolaView.PRONTO);
                     responder("🤖 " + resposta);
                 });
             }

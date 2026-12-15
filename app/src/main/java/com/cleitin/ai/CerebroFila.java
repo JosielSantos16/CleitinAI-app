@@ -54,13 +54,22 @@ public class CerebroFila extends Cerebro {
                 } catch (Exception e) {
                     ultimo = e;
                     String m = String.valueOf(e.getMessage()).toLowerCase();
-                    if (m.contains("cota") || m.contains("429")) DE_LADO.put(c.nome(), agora + PAUSA_COTA_MS);
+                    long pausa = pausaSugerida(e.getMessage());
+                    if (pausa > 0) DE_LADO.put(c.nome(), agora + pausa * 1000L);
+                    else if (m.contains("cota") || m.contains("429")) DE_LADO.put(c.nome(), agora + PAUSA_COTA_MS);
                     // qualquer erro: tenta o próximo da fila
                 }
             }
         }
-        throw new Exception("nenhum cérebro grátis respondeu agora"
-                + (ultimo != null ? " (último erro: " + ultimo.getMessage() + ")" : ""));
+        boolean temGroq = false;
+        for (Cerebro c : fila) if (c.nome().contains("Groq")) temGroq = true;
+        String motivo = ultimo == null ? "" : semMarcas(ultimo.getMessage());
+        boolean cota = motivo.contains("cota") || motivo.contains("demais");
+        throw new Exception((cota
+                ? "a IA grátis está no limite agora (" + motivo + "). Os comandos rápidos continuam funcionando."
+                : "nenhuma IA grátis respondeu agora (" + motivo + ").")
+                + (temGroq ? " Tente de novo daqui a pouco."
+                : " Dica: coloque também a chave grátis do Groq nas Configurações, para ter mais cota."));
     }
 
     @Override

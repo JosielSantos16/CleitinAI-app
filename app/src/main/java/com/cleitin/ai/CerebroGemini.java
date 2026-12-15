@@ -42,6 +42,7 @@ public class CerebroGemini extends Cerebro {
         cab.put("x-goog-api-key", chave);
         String resposta = null;
         Exception ultimo = null;
+        int esperasDeMinuto = 0;
         for (int tentativa = 0; tentativa < 5 && resposta == null; tentativa++) {
             JSONObject gc = new JSONObject()
                     .put("temperature", 0.1)
@@ -62,6 +63,18 @@ public class CerebroGemini extends Cerebro {
                     modo++;
                     continue;
                 }
+                if (m.contains("HTTP 429")) {
+                    // limite POR MINUTO (o grátis aceita poucos pedidos por minuto): espera o tempo que o Google
+                    // pediu e tenta de novo; limite POR DIA: desiste deste modelo
+                    long espera = segundosParaTentar(m);
+                    if (!porDia(m) && esperasDeMinuto < 2 && espera <= 35) {
+                        esperasDeMinuto++;
+                        Thread.sleep((espera > 0 ? espera + 1 : 15) * 1000L);
+                        tentativa--;
+                        continue;
+                    }
+                    break;
+                }
                 boolean sobrecarga = m.contains("HTTP 503") || m.contains("HTTP 500") || m.contains("HTTP 502");
                 if (!sobrecarga) break;
                 Thread.sleep(tentativa == 0 ? 2000 : 5000);
@@ -72,7 +85,11 @@ public class CerebroGemini extends Cerebro {
             String m = String.valueOf(e.getMessage());
             if (m.contains("HTTP 503") || m.contains("HTTP 500") || m.contains("HTTP 502"))
                 throw new Exception("o Gemini está sobrecarregado agora (pico de uso no Google). Tente de novo em alguns minutos");
-            if (m.contains("HTTP 429")) throw new Exception("a cota gratuita do Gemini acabou por agora; tente mais tarde");
+            if (m.contains("HTTP 429")) {
+                if (porDia(m)) throw new Exception("a cota grátis de hoje do Gemini (" + modelo + ") acabou [pausa=3600]");
+                long seg = Math.max(60, segundosParaTentar(m));
+                throw new Exception("o Gemini (" + modelo + ") recebeu pedidos demais neste minuto [pausa=" + seg + "]");
+            }
             if (m.contains("HTTP 404")) throw new Exception("o modelo \"" + modelo + "\" não existe; confira o nome no AI Studio");
             if (m.contains("API_KEY") || m.contains("API key") || m.contains("HTTP 403"))
                 throw new Exception("a chave do Gemini foi recusada; confira nas Configurações");
@@ -97,6 +114,17 @@ public class CerebroGemini extends Cerebro {
             }
         }
         return texto.toString();
+    }
+
+    /** O Google diz quanto esperar: "retryDelay": "34s". */
+    static long segundosParaTentar(String erro) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("retryDelay\\\"?\\s*:\\s*\\\"(\\d+)").matcher(erro);
+        return m.find() ? Long.parseLong(m.group(1)) : -1;
+    }
+
+    /** O limite estourado é o do dia (e não o do minuto)? */
+    static boolean porDia(String erro) {
+        return erro.contains("PerDay") || erro.contains("per day") || erro.contains("RequestsPerDay");
     }
 
     @Override

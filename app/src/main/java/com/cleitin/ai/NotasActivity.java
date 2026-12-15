@@ -28,19 +28,19 @@ public class NotasActivity extends Activity {
 
         LinearLayout raiz = new LinearLayout(this);
         raiz.setOrientation(LinearLayout.VERTICAL);
-        raiz.setBackgroundColor(Color.parseColor("#111413"));
+        raiz.setBackgroundColor(Tema.FUNDO);
         raiz.setPadding(pad, pad, pad, pad);
 
         TextView titulo = new TextView(this);
         titulo.setText("Notas e ideias");
         titulo.setTextSize(22);
         titulo.setTypeface(Typeface.DEFAULT_BOLD);
-        titulo.setTextColor(Color.parseColor("#9FE1CB"));
+        titulo.setTextColor(Tema.CREME);
         raiz.addView(titulo);
 
         TextView dica = new TextView(this);
         dica.setText("Diga \"anota comprar pão\" ou \"ideia: app de ônibus\", de qualquer app pela bolinha. Toque numa nota para apagar.");
-        dica.setTextColor(Color.parseColor("#9A9A9A"));
+        dica.setTextColor(Tema.TEXTO_2);
         dica.setTextSize(13);
         dica.setPadding(0, dp(4), 0, dp(8));
         raiz.addView(dica);
@@ -48,6 +48,7 @@ public class NotasActivity extends Activity {
         Button compartilhar = new Button(this);
         compartilhar.setText("Compartilhar tudo");
         compartilhar.setAllCaps(false);
+        Tema.estilo(compartilhar, false);
         compartilhar.setOnClickListener(v -> {
             String texto = notas.comoTexto();
             if (texto.isEmpty()) return;
@@ -78,7 +79,7 @@ public class NotasActivity extends Activity {
         if (itens.isEmpty()) {
             TextView vazio = new TextView(this);
             vazio.setText("Nenhuma nota ainda.");
-            vazio.setTextColor(Color.parseColor("#9A9A9A"));
+            vazio.setTextColor(Tema.TEXTO_2);
             vazio.setPadding(0, dp(16), 0, 0);
             lista.addView(vazio);
             return;
@@ -88,11 +89,11 @@ public class NotasActivity extends Activity {
             final int indice = i;
             TextView tv = new TextView(this);
             tv.setText((it.tipo.equals(Notas.IDEIA) ? "💡 " : "📝 ") + it.texto + "\n" + it.dataCurta());
-            tv.setTextColor(Color.parseColor("#E1F5EE"));
+            tv.setTextColor(Tema.TEXTO);
             tv.setTextSize(16);
             tv.setPadding(dp(12), dp(10), dp(12), dp(10));
             GradientDrawable fundo = new GradientDrawable();
-            fundo.setColor(Color.parseColor("#232826"));
+            fundo.setColor(Tema.CARTAO);
             fundo.setCornerRadius(dp(12));
             tv.setBackground(fundo);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);

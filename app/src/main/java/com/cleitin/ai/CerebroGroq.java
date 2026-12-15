@@ -35,7 +35,7 @@ public class CerebroGroq extends Cerebro {
                 aceitaEsforco = false;
                 resposta = postJson(URL, corpo(sistema, mensagem, false).toString(), cab, 60000);
             } else if (m.contains("HTTP 429")) {
-                throw new Exception("a cota gratuita do Groq acabou por agora");
+                throw new Exception("o Groq recebeu pedidos demais agora [pausa=60]");
             } else if (m.contains("HTTP 401") || m.contains("HTTP 403")) {
                 throw new Exception("a chave do Groq foi recusada; confira nas Configurações");
             } else {

@@ -33,7 +33,23 @@ public final class Interprete {
             + "\"tenho dentista quinta 14h\" -> {\"comando\": \"marca dentista quinta às 14h\"}\n"
             + "\"tá escuro aqui\" -> {\"comando\": \"liga a lanterna\"}\n"
             + "\"abre o whatsapp e manda oi pro joão no grupo da família\" -> {\"comando\": null}\n"
+            + "\"abre o acrobat no livro de gramática no capítulo de conjunções\" -> {\"comando\": null}\n"
+            + "\"entra no youtube e coloca o último vídeo do canal X\" -> {\"comando\": null}\n"
+            + "REGRA: se o pedido quer algo DENTRO do app (um arquivo, livro, capítulo, conversa, vídeo, página, "
+            + "configuração específica), responda null. Nunca corte parte do pedido.\n"
             + "Mantenha nomes, textos e números exatamente como a pessoa disse.";
+
+    /**
+     * O cérebro reduziu um pedido longo a só "abre X"? Então ele jogou fora o resto do pedido
+     * ("abre o acrobat o livro de gramática no capítulo de conjunções"). Melhor mandar para o agente.
+     */
+    static boolean perdeuParte(String pedido, String comando) {
+        String c = Regras.normalizar(comando);
+        if (!c.matches("^(abre|abrir|abra|entra|entrar|vai|va|acessa|acessar|inicia|iniciar) .*")) return false;
+        int pp = Regras.normalizar(pedido).split(" ").length;
+        int pc = c.split(" ").length;
+        return pp >= pc + 3;
+    }
 
     /** Devolve o comando traduzido, ou null. Faz uma chamada de rede: não chame na thread principal. */
     public static String traduzir(Cerebro cerebro, String pedido) {
@@ -43,6 +59,7 @@ public final class Interprete {
             if (j.isNull("comando")) return null;
             String c = j.optString("comando", "").trim();
             if (c.isEmpty() || c.equalsIgnoreCase(pedido.trim())) return null;
+            if (perdeuParte(pedido, c)) return null; // "abre o acrobat" de um pedido maior: vai para o agente
             return c;
         } catch (Exception e) {
             return null;
