@@ -28,7 +28,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "voltar", "início", "recentes", "notificações", "bloquear tela", "tirar print" | ações do sistema |
 | "o que você sabe fazer?" | lista os comandos |
 
-**Bolinha flutuante:** com a acessibilidade ativa, uma bolinha "C" fica por cima de qualquer app. Toque nela e fale: o Cleitin faz o pedido **sem você sair do app em que está** (notas, agenda, volume, lanterna, música...). Arraste para mudar de lugar, segure para abrir o app. Durante o modo agente, tocar nela para o agente.
+**Bolinha flutuante:** com a acessibilidade ativa, uma bolinha "C" fica por cima de qualquer app. Toque nela e fale: o Cleitin faz o pedido **sem você sair do app em que está** (notas, agenda, volume, lanterna, música...). Arraste para mudar de lugar, segure para abrir o app. Durante o modo agente, tocar nela para o agente. No **modo conversa** (ligado por padrão), depois de responder ela volta a ouvir sozinha; a conversa acaba num silêncio, com "obrigado"/"valeu"/"pode parar" ou tocando nela.
 
 **Modo agente (opcional):** qualquer outro pedido vai para um cérebro de IA, que lê a tela, decide a próxima ação e repete (até 15 passos):
 - **Claude** (nuvem): precisa de uma chave da API da Anthropic. Com o Haiku, menos de 1 centavo de dólar por tarefa.

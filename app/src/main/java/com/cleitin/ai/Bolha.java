@@ -15,6 +15,7 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -50,6 +51,9 @@ public class Bolha {
 
     private SpeechRecognizer reconhecedor;
     private boolean ouvindo = false;
+    /** Modo conversa: depois de responder, volta a ouvir sozinho até um silêncio ou "obrigado". */
+    private boolean conversando = false;
+    private boolean ouvirDepoisDeFalar = false;
     private TextToSpeech tts;
     private boolean ttsPronto = false;
     private Agente agente;
@@ -62,10 +66,26 @@ public class Bolha {
         tts = new TextToSpeech(servico, st -> {
             if (st == TextToSpeech.SUCCESS) {
                 tts.setLanguage(new Locale("pt", "BR"));
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { }
+                    @Override public void onDone(String id) { ui.post(Bolha.this::continuarConversa); }
+                    @Override public void onError(String id) { ui.post(Bolha.this::continuarConversa); }
+                });
                 ttsPronto = true;
             }
         });
     }
+
+    /** Chamado quando termina de falar a resposta: se a conversa continua, volta a ouvir. */
+    private void continuarConversa() {
+        if (!ouvirDepoisDeFalar) return;
+        ouvirDepoisDeFalar = false;
+        if (conversando && agente == null && !ouvindo) ui.postDelayed(this::ouvir, 350);
+    }
+
+    private static final java.util.regex.Pattern DESPEDIDA = java.util.regex.Pattern.compile(
+            "^(obrigad[oa]|valeu|vlw|tchau|ate mais|pode parar|para de ouvir|chega|so isso|e so isso|"
+            + "nada|nao|nao obrigad[oa]|tudo certo|beleza obrigad[oa])( (cleitin|cleitinho|cleiton))?$");
 
     // ================================================================ mostrar / esconder
     public void mostrar() {
@@ -198,9 +218,13 @@ public class Bolha {
             return;
         }
         if (ouvindo) {
-            if (reconhecedor != null) reconhecedor.stopListening();
+            conversando = false;
+            if (reconhecedor != null) reconhecedor.cancel();
+            pararDeOuvir();
+            dizer("Ok, parei de ouvir.", false);
             return;
         }
+        conversando = config.conversa();
         ouvir();
     }
 
@@ -241,10 +265,14 @@ public class Bolha {
         @Override
         public void onError(int erro) {
             pararDeOuvir();
-            String msg = erro == SpeechRecognizer.ERROR_NO_MATCH || erro == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    ? "Não entendi. Toque e fale de novo."
-                    : "Erro no microfone (" + erro + "). Tente de novo.";
-            dizer(msg, false);
+            boolean silencio = erro == SpeechRecognizer.ERROR_NO_MATCH || erro == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+            if (silencio && conversando) {
+                conversando = false;
+                dizer("Fim da conversa. Toque para falar de novo.", false);
+                return;
+            }
+            conversando = false;
+            dizer(silencio ? "Não entendi. Toque e fale de novo." : "Erro no microfone (" + erro + "). Tente de novo.", false);
         }
 
         @Override
@@ -255,7 +283,13 @@ public class Bolha {
                 dizer("Não entendi. Toque e fale de novo.", false);
                 return;
             }
-            processar(r.get(0));
+            String falado = r.get(0);
+            if (DESPEDIDA.matcher(Regras.normalizar(falado)).matches()) {
+                conversando = false;
+                dizer("Por nada, chefe!", true);
+                return;
+            }
+            processar(falado);
         }
     }
 
@@ -274,12 +308,12 @@ public class Bolha {
             resposta = "Deu um erro: " + e.getMessage();
         }
         if (resposta != null) {
-            dizer("“" + comando + "”\n" + resposta, true);
+            responder("“" + comando + "”\n" + resposta);
             return;
         }
         Cerebro cerebro = config.criarCerebro();
         if (cerebro == null) {
-            dizer("“" + comando + "”\nNão conheço esse comando. Ligue um cérebro nas Configurações para pedidos livres.", true);
+            responder("“" + comando + "”\nNão conheço esse comando. Ligue um cérebro nas Configurações para pedidos livres.");
             return;
         }
         bola.setBackground(circulo(AMBAR));
@@ -298,10 +332,18 @@ public class Bolha {
                     agente = null;
                     bola.setBackground(circulo(VERDE));
                     bola.setText("C");
-                    dizer("🤖 " + resposta, true);
+                    responder("🤖 " + resposta);
                 });
             }
         });
+    }
+
+    /** Resposta a um comando: fala e, no modo conversa, volta a ouvir quando terminar de falar. */
+    private void responder(String texto) {
+        ouvirDepoisDeFalar = conversando;
+        boolean vaiFalar = ttsPronto && config.falar();
+        dizer(texto, true);
+        if (ouvirDepoisDeFalar && !vaiFalar) ui.postDelayed(this::continuarConversa, 1500);
     }
 
     /** Mostra no balão e, se `falar`, diz em voz alta. */

@@ -26,6 +26,9 @@ public class Config {
     public boolean falar() { return prefs.getBoolean("falar", true); }
     public int maxPassos() { return prefs.getInt("max_passos", 15); }
     public boolean bolha() { return prefs.getBoolean("bolha", true); }
+    /** Modo conversa: depois de responder, a bolinha volta a ouvir sozinha. */
+    public boolean conversa() { return prefs.getBoolean("conversa", true); }
+    public void conversa(boolean ligado) { prefs.edit().putBoolean("conversa", ligado).apply(); }
     public void bolha(boolean ligada) { prefs.edit().putBoolean("bolha", ligada).apply(); }
 
     public void salvar(String cerebro, String chave, String modeloClaude, String url, String modeloOllama,

@@ -23,7 +23,7 @@ public class ConfigActivity extends Activity {
     private Config config;
     private RadioGroup grupo;
     private EditText chave, modeloClaude, url, modeloOllama, passos;
-    private CheckBox falar;
+    private CheckBox falar, conversa;
     private TextView resultadoTeste;
 
     @Override
@@ -77,6 +77,11 @@ public class ConfigActivity extends Activity {
         falar.setTextColor(Color.WHITE);
         falar.setChecked(config.falar());
         l.addView(falar);
+        conversa = new CheckBox(this);
+        conversa.setText("Modo conversa: continuar ouvindo depois de cada comando (até um silêncio ou \"obrigado\")");
+        conversa.setTextColor(Color.WHITE);
+        conversa.setChecked(config.conversa());
+        l.addView(conversa);
         passos = campo(l, "Máximo de passos do agente", String.valueOf(config.maxPassos()), false);
         passos.setInputType(InputType.TYPE_CLASS_NUMBER);
 
@@ -116,6 +121,7 @@ public class ConfigActivity extends Activity {
         }
         config.salvar(cerebro, chave.getText().toString(), modeloClaude.getText().toString(),
                 url.getText().toString(), modeloOllama.getText().toString(), falar.isChecked(), max);
+        config.conversa(conversa.isChecked());
     }
 
     private void testar() {
