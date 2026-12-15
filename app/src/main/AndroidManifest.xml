@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Ouvir pela bolinha, sem abrir a tela do app -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- "fecha o WhatsApp": encerrar apps em segundo plano -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- Brilho: o usuário precisa liberar "modificar configurações do sistema" -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 

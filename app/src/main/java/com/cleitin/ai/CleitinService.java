@@ -272,6 +272,26 @@ public class CleitinService extends AccessibilityService {
         return r.width() * r.height();
     }
 
+    /** Abre os recentes e toca em "Fechar tudo". */
+    public boolean fecharTudo() {
+        recentes();
+        for (int tentativa = 0; tentativa < 6; tentativa++) {
+            android.os.SystemClock.sleep(400);
+            AccessibilityNodeInfo raiz = getRootInActiveWindow();
+            if (raiz == null) continue;
+            for (String rotulo : new String[]{"Fechar tudo", "Fechar todos", "Limpar tudo", "Close all", "Clear all"}) {
+                List<AccessibilityNodeInfo> achados = raiz.findAccessibilityNodeInfosByText(rotulo);
+                for (AccessibilityNodeInfo n : achados) {
+                    AccessibilityNodeInfo alvo = n;
+                    while (alvo != null && !alvo.isClickable()) alvo = alvo.getParent();
+                    if (alvo != null && alvo.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                }
+            }
+        }
+        inicio();
+        return false;
+    }
+
     public boolean voltar() { return performGlobalAction(GLOBAL_ACTION_BACK); }
     public boolean inicio() { return performGlobalAction(GLOBAL_ACTION_HOME); }
     public boolean recentes() { return performGlobalAction(GLOBAL_ACTION_RECENTS); }

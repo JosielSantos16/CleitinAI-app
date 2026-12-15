@@ -367,12 +367,34 @@ public class MainActivity extends Activity {
         }
         Cerebro cerebro = config.criarCerebro();
         if (cerebro == null) {
-            String msg = "Não conheço esse comando ainda. Para pedidos livres, ligue um cérebro em Configurações "
-                    + "(Claude ou Ollama). Diga \"o que você sabe fazer?\" para ver os comandos rápidos.";
+            String msg = "Não conheço esse comando ainda. Ligue um cérebro em Configurações (Claude ou Ollama) para eu "
+                    + "entender frases do seu jeito. Diga \"o que você sabe fazer?\" para ver os comandos rápidos.";
             adicionar("cleitin", msg);
             falar("Não conheço esse comando ainda.");
             return;
         }
+        adicionar("sistema", "Pensando…");
+        botaoEnviar.setEnabled(false);
+        new Thread(() -> {
+            String traduzido = Interprete.traduzir(cerebro, comando);
+            ui.post(() -> {
+                botaoEnviar.setEnabled(true);
+                String resp = null;
+                if (traduzido != null) {
+                    try { resp = regras.tentar(traduzido); } catch (Exception ignorado) { }
+                }
+                if (resp != null) {
+                    adicionar("passo", "entendi: " + traduzido);
+                    adicionar("cleitin", resp);
+                    falar(resp);
+                } else {
+                    iniciarAgente(comando, cerebro);
+                }
+            });
+        }, "cleitin-interprete").start();
+    }
+
+    private void iniciarAgente(String comando, Cerebro cerebro) {
         if (!CleitinService.ativo()) {
             adicionar("cleitin", "Para o modo agente, ative a acessibilidade primeiro.");
             explicarAcessibilidade();

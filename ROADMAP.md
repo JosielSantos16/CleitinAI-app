@@ -16,7 +16,7 @@ Ideias escolhidas para as próximas versões, em ordem de chegada (não de prior
 - [ ] **Celular ↔ notebook**: comandos do celular executados no PC pela versão Python ("abre o VS Code no notebook").
 - [ ] **Vários comandos numa frase**: "liga a lanterna e põe o volume em 5" executa os dois sem IA.
 - [ ] **Desfaz**: volta a última mudança (volume, brilho, alarme...).
-- [ ] **Entende erros**: "abre o spotfy" → Spotify; pergunta "você quis dizer...?" quando não tem certeza.
+- [x] **Entende erros**: "abre o spotfy" → Spotify; pergunta "você quis dizer...?" quando não tem certeza.
 - [ ] **Aprende hábitos**: sugere ações com base no horário e no uso ("toda noite às 22h você abre o Spotify").
 - [ ] **Contas e conversões**: "quanto é 15% de 230?", "100 dólares em reais".
 - [ ] **Achar coisas**: "mostra as fotos de ontem", "acha o PDF do boleto".
@@ -33,6 +33,7 @@ Ideias escolhidas para as próximas versões, em ordem de chegada (não de prior
 - [ ] **Ensinar comando**: tela para criar comandos próprios sem programar ("hora do treino" → volume 15, abre o Spotify, timer de 1 hora).
 
 ## Feito
+- [x] v0.3: "fecha o app" e "fecha tudo", nomes com erro de digitação, intérprete com o cérebro (entende frases do seu jeito), modo conversa, correções de voz.
 - [x] v0.2: bolinha flutuante com voz (sem sair do app atual), notas e ideias, agenda (criar e consultar eventos), botão de permissões.
 - [x] v0.1.2: tela respeita as barras do sistema; "toca X no Spotify".
 - [x] v0.1: comandos rápidos, voz, serviço de acessibilidade, modo agente com Claude ou Ollama, travas de segurança, APK pelo GitHub Actions.

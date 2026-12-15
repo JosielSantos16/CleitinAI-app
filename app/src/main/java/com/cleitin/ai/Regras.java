@@ -125,6 +125,7 @@ public class Regras {
         if ((r = spotify()) != null) return r;
         if ((r = maps()) != null) return r;
         if ((r = google()) != null) return r;
+        if ((r = fechar()) != null) return r;
         if ((r = recurso()) != null) return r;
         if ((r = configuracoes()) != null) return r;
         if ((r = abrirApp()) != null) return r;
@@ -151,6 +152,7 @@ public class Regras {
             + "• Música: \"toca Mamonas Assassinas no Spotify\"\n"
             + "• Pesquisas: \"pesquisa lofi no YouTube\", \"pesquisa clima amanhã\"\n"
             + "• Maps: \"navega até a rodoviária\", \"onde fica o shopping\"\n"
+            + "• Fechar: \"fecha o WhatsApp\", \"fecha tudo\"\n"
             + "• Básico: voltar, início, recentes, notificações, bloquear tela, tirar print\n"
             + "Outros pedidos vão para o modo agente (se você ligar um cérebro nas configurações).";
 
@@ -810,6 +812,33 @@ public class Regras {
         return null;
     }
 
+    // ================================================================ fechar apps
+    private static final Pattern FECHAR = p("^(fecha|fechar|feche|fecho|encerra|encerrar|encerre|mata|matar|mate|finaliza|"
+            + "finalizar|finalize|sai|sair|saia|sai fora|some com|sumir com|tira)( (do|da|dos|das|o|a|os|as))? (?<alvo>.+)$");
+    private static final Pattern TUDO = p("^(tudo|todos|todas|todos os (apps|aplicativos)|os (apps|aplicativos)( abertos)?|"
+            + "apps abertos|aplicativos abertos|todos os abertos|tudo que (esta|ta) aberto)$");
+
+    private String fechar() {
+        Matcher m = FECHAR.matcher(texto);
+        if (!m.matches()) return null;
+        String alvo = semPossessivo(m.group("alvo")).replaceFirst("^(app|aplicativo) ", "");
+        CleitinService s = CleitinService.get();
+        if (TUDO.matcher(alvo).matches()) {
+            if (s == null) return "Para fechar tudo preciso da acessibilidade ativa.";
+            return s.fecharTudo() ? "Fechei todos os apps." : "Abri os recentes, mas não achei o botão \"Fechar tudo\".";
+        }
+        String[] app = acharApp(alvo);
+        if (app == null) return null;
+        boolean naFrente = s != null && app[1].equals(s.pacoteAtual());
+        if (naFrente) {
+            s.inicio();
+            SystemClock.sleep(500);
+        }
+        android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+        try { am.killBackgroundProcesses(app[1]); } catch (Exception ignorado) { }
+        return "Fechei o " + app[0] + ".";
+    }
+
     // ================================================================ abrir app
     private static final Pattern ABRIR = p("^(abre|abrir|abra|abri|inicia|iniciar|inicie|executa|executar|roda|rodar|"
             + "entra|entrar|entre|vai|va|ir|acessa|acessar|acesse) ((no|na|em|nos|nas|para|pra|pro|o|a|os|as) )?"
@@ -846,7 +875,38 @@ public class Regras {
             if (comeco == null && n.startsWith(alvo + " ")) comeco = new String[]{rotulo, pacote};
             if (contem == null && compacto.length() >= 4 && nc.contains(compacto)) contem = new String[]{rotulo, pacote};
         }
-        return comeco != null ? comeco : contem;
+        if (comeco != null) return comeco;
+        if (contem != null) return contem;
+        // erro de digitação: "whatsaap" -> WhatsApp (distância de edição pequena)
+        if (compacto.length() < 4) return null;
+        String[] melhor = null;
+        int melhorDist = compacto.length() >= 7 ? 2 : 1;
+        for (ResolveInfo ri : lista) {
+            String rotulo = String.valueOf(ri.loadLabel(pm));
+            String nc = normalizar(rotulo).replaceAll("[^a-z0-9]", "");
+            int d = distancia(compacto, nc);
+            if (d <= melhorDist) {
+                melhorDist = d;
+                melhor = new String[]{rotulo, ri.activityInfo.packageName};
+            }
+        }
+        return melhor;
+    }
+
+    /** Distância de edição (Levenshtein) entre duas palavras. */
+    static int distancia(String a, String b) {
+        if (Math.abs(a.length() - b.length()) > 3) return 99;
+        int[] ant = new int[b.length() + 1], cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) ant[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int custo = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, ant[j] + 1), ant[j - 1] + custo);
+            }
+            int[] t = ant; ant = cur; cur = t;
+        }
+        return ant[b.length()];
     }
 
     private String[] acharApp(String alvo) { return acharAppNoCelular(ctx, alvo); }

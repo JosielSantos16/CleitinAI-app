@@ -313,9 +313,34 @@ public class Bolha {
         }
         Cerebro cerebro = config.criarCerebro();
         if (cerebro == null) {
-            responder("“" + comando + "”\nNão conheço esse comando. Ligue um cérebro nas Configurações para pedidos livres.");
+            responder("“" + comando + "”\nNão conheço esse comando. Ligue um cérebro nas Configurações para eu entender "
+                    + "frases do seu jeito.");
             return;
         }
+        // 1) pergunta ao cérebro qual comando conhecido a pessoa quis dizer
+        bola.setBackground(circulo(AMBAR));
+        bola.setText("…");
+        dizer("“" + comando + "”\nPensando…", false);
+        new Thread(() -> {
+            String traduzido = Interprete.traduzir(cerebro, comando);
+            ui.post(() -> {
+                String resp = null;
+                if (traduzido != null) {
+                    try { resp = new Regras(servico, null).tentar(traduzido); } catch (Exception ignorado) { }
+                }
+                if (resp != null) {
+                    bola.setBackground(circulo(VERDE));
+                    bola.setText("C");
+                    responder("“" + comando + "”\n(entendi: " + traduzido + ")\n" + resp);
+                } else {
+                    // 2) não há comando pronto: modo agente
+                    iniciarAgente(comando, cerebro);
+                }
+            });
+        }, "cleitin-interprete").start();
+    }
+
+    private void iniciarAgente(String comando, Cerebro cerebro) {
         bola.setBackground(circulo(AMBAR));
         bola.setText("■");
         dizer("“" + comando + "”\nModo agente… (toque na bolinha para parar)", false);

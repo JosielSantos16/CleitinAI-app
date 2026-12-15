@@ -13,6 +13,7 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "abre o WhatsApp", "entra no meu Nubank", "abre minha calculadora" | abre o app pelo nome que aparece no celular |
 | "Wi-Fi", "vai em bateria", "sobre o telefone" | abre a tela certa das configurações |
 | "liga o Wi-Fi", "desativa o Bluetooth" | abre o painel para você tocar (o Android não deixa apps ligarem isso sozinhos) |
+| "fecha o WhatsApp", "fecha tudo" | fecha o app (ou todos, pelos recentes) |
 | "liga a lanterna" | liga/desliga a lanterna |
 | "volume 7", "volume 50%", "volume no máximo", "aumenta o volume" | volume de mídia |
 | "brilho 50%", "brilho no máximo" | brilho (pede uma permissão na primeira vez) |
@@ -29,6 +30,8 @@ Versão para PC (Python + ADB): projeto `CleitinAI`.
 | "o que você sabe fazer?" | lista os comandos |
 
 **Bolinha flutuante:** com a acessibilidade ativa, uma bolinha "C" fica por cima de qualquer app. Toque nela e fale: o Cleitin faz o pedido **sem você sair do app em que está** (notas, agenda, volume, lanterna, música...). Arraste para mudar de lugar, segure para abrir o app. Durante o modo agente, tocar nela para o agente. No **modo conversa** (ligado por padrão), depois de responder ela volta a ouvir sozinha; a conversa acaba num silêncio, com "obrigado"/"valeu"/"pode parar" ou tocando nela.
+
+**Entende do seu jeito (com cérebro ligado):** quando a frase não bate com nenhum comando, o Cleitin faz **uma** pergunta rápida ao cérebro para traduzir: "quero ouvir Legião Urbana" → "toca Legião Urbana no Spotify", "tá muito alto" → "diminui o volume", "some com o WhatsApp" → "fecha o WhatsApp". Só se não houver comando equivalente ele usa o modo agente. Nomes de apps com erro de digitação ("whatsaap") também são reconhecidos.
 
 **Modo agente (opcional):** qualquer outro pedido vai para um cérebro de IA, que lê a tela, decide a próxima ação e repete (até 15 passos):
 - **Claude** (nuvem): precisa de uma chave da API da Anthropic. Com o Haiku, menos de 1 centavo de dólar por tarefa.
