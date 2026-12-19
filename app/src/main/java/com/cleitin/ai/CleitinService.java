@@ -295,6 +295,53 @@ public class CleitinService extends AccessibilityService {
         return null;
     }
 
+    /** Primeiro item da tela cujo id interno (ex.: "com.spotify.music:id/play_button") bate com `bate`. */
+    public AccessibilityNodeInfo acharNoPorId(java.util.function.Predicate<String> bate) {
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        return raiz == null ? null : porId(raiz, bate, 0);
+    }
+
+    private AccessibilityNodeInfo porId(AccessibilityNodeInfo n, java.util.function.Predicate<String> bate, int prof) {
+        if (n == null || prof > 40) return null;
+        String id = n.getViewIdResourceName();
+        if (id != null && n.isVisibleToUser() && bate.test(id.toLowerCase(java.util.Locale.ROOT))) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo r = porId(n.getChild(i), bate, prof + 1);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    /** A lista principal da tela (a maior área que rola). */
+    public AccessibilityNodeInfo listaPrincipal() {
+        AccessibilityNodeInfo raiz = getRootInActiveWindow();
+        return raiz == null ? null : maiorRolavel(raiz, null, 0);
+    }
+
+    /** Assinatura da tela atual (muda quando a tela muda). */
+    public String assinaturaTela() {
+        try { return lerTela().assinatura(); } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * Espera a tela reagir a um toque: olha a cada 0,15 s; volta assim que a tela mudou e parou de mudar
+     * (ou quando o tempo acaba). Bem mais rápido que esperar um tempo fixo.
+     */
+    public void esperarTelaAssentar(String antes, long maxMs) {
+        long fim = android.os.SystemClock.uptimeMillis() + maxMs;
+        String ultima = antes;
+        boolean mudou = false;
+        while (android.os.SystemClock.uptimeMillis() < fim) {
+            android.os.SystemClock.sleep(150);
+            String agora = assinaturaTela();
+            if (!agora.equals(antes)) {
+                if (mudou && agora.equals(ultima)) return; // mudou e ficou igual por 0,15 s: assentou
+                mudou = true;
+            }
+            ultima = agora;
+        }
+    }
+
     /** Toca no item (ou no primeiro "pai" dele que aceita toque; senão, toca no meio dele). */
     public boolean clicar(AccessibilityNodeInfo n) {
         AccessibilityNodeInfo c = n;

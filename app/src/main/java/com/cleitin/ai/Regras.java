@@ -168,6 +168,7 @@ public class Regras {
         if ((r = youtube()) != null) return r;
         if ((r = livro()) != null) return r;
         if ((r = camera()) != null) return r;
+        if ((r = baixarApp()) != null) return r;
         if ((r = traduzir()) != null) return r;
         if ((r = tela()) != null) return r;
         if ((r = spotifyEspecial()) != null) return r;
@@ -826,7 +827,9 @@ public class Regras {
         if (RETOMAR.matcher(texto).matches()) return retomarSpotify();
         Matcher m = MINHA_PLAYLIST.matcher(texto);
         if (!m.matches() || !instalado("com.spotify.music")) return null;
-        String q = trecho(m, "q");
+        String q = trecho(m, "q")
+                .replaceFirst("(?iu)^(do|da|de|dos|das|chamada|que se chama)\\s+", "")
+                .replaceFirst("(?iu)\\s+((na|da|em|que (esta|ta) na) (minha )?biblioteca|no spotify|do spotify)$", "").trim();
         if (q.isEmpty()) return null;
         // vai em Sua Biblioteca, acha a playlist e dá play (pela tela, com a acessibilidade)
         if (CleitinService.get() == null) return "Para achar sua playlist preciso da acessibilidade ativa.";
@@ -890,6 +893,24 @@ public class Regras {
                 "cleitin-livro").start();
         abriuAlgo = true;
         return "Procurando o livro \"" + livro + "\"" + (c.isEmpty() ? "" : ", capítulo de " + c) + "…";
+    }
+
+    // ================================================================ baixar app (Play Store)
+    private static final Pattern BAIXAR_APP = p("^(baixa|baixar|baixe|instala|instalar|instale|pega|pegar|coloca|coloque|poe)"
+            + "( pra mim)?( o| a| um| uma)?( (app|aplicativo|jogo))?( (do|da|de|chamado))? (?<q>.+?)( (da|na|pela) (play store|loja))?$");
+
+    private String baixarApp() {
+        Matcher m = BAIXAR_APP.matcher(texto);
+        if (!m.matches()) return null;
+        String q = trecho(m, "q");
+        // "coloca/põe X" sem dizer "app" é outra coisa (música, alarme...): só aceita se disse app/baixa/instala
+        if (texto.matches("^(pega|pegar|coloca|coloque|poe) .*") && !texto.matches("^\\S+( pra mim)?( o| a| um| uma)? (app|aplicativo|jogo) .*")) return null;
+        if (q.isEmpty() || q.matches("(musica|video|foto|arquivo|pdf|livro).*")) return null;
+        if (!instalado("com.android.vending")) return "Não achei a Play Store neste celular.";
+        if (CleitinService.get() == null) return "Para instalar preciso da acessibilidade ativa.";
+        emSegundoPlano(() -> LojaAuto.instalar(ctx, q));
+        abriuAlgo = true;
+        return "Procurando \"" + q + "\" na Play Store…";
     }
 
     // ================================================================ câmera

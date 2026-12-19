@@ -36,7 +36,8 @@ public class Agente {
             + "A cada passo você recebe o pedido, o app aberto, as ações já feitas e a tela atual.\n"
             + "Responda SOMENTE com um JSON de UMA ação, sem texto fora do JSON. Formatos:\n"
             + "{\"pensamento\": \"...\", \"acao\": \"tocar\", \"id\": 3}\n"
-            + "{\"pensamento\": \"...\", \"acao\": \"digitar\", \"id\": 5, \"texto\": \"...\"}\n"
+            + "{\"pensamento\": \"...\", \"acao\": \"digitar\", \"id\": 5, \"texto\": \"...\", \"enter\": true}   "
+            + "(enter true = já aperta Pesquisar/Enter depois de digitar; use em buscas)\n"
             + "{\"pensamento\": \"...\", \"acao\": \"deslizar\", \"direcao\": \"baixo\"}   (ou \"cima\")\n"
             + "{\"pensamento\": \"...\", \"acao\": \"abrir_app\", \"nome\": \"YouTube\"}\n"
             + "{\"pensamento\": \"...\", \"acao\": \"voltar\"}\n"
@@ -53,6 +54,7 @@ public class Agente {
             + "- Para digitar, use o id do campo de texto.\n"
             + "- Se a tela não mudou depois de uma ação, tente algo diferente.\n"
             + "- Quando terminar, ou se a tela já responde a pergunta, use concluido.\n"
+            + "- Seja rápido: \"pensamento\" com no máximo 10 palavras. Em buscas, digite já com \"enter\": true.\n"
             + "Exemplo: pedido \"vai em Wi-Fi\" e a tela tem [2] \"Conexões / Wi-Fi • Bluetooth\" -> "
             + "{\"pensamento\": \"O Wi-Fi fica em Conexões\", \"acao\": \"tocar\", \"id\": 2}";
 
@@ -83,6 +85,12 @@ public class Agente {
         }, "cleitin-agente").start();
     }
 
+    /** Espera o app abrir de verdade (até 3 s) e mais um instante para a tela carregar. */
+    private static void esperarApp(CleitinService s, String pacote) {
+        for (int i = 0; i < 20 && !pacote.equals(s.pacoteAtual()); i++) SystemClock.sleep(150);
+        SystemClock.sleep(400);
+    }
+
     private String rodar(String pedido, Ouvinte ouvinte) throws Exception {
         CleitinService s = CleitinService.get();
         if (s == null) return "O serviço de acessibilidade está desligado. Ative em \"Ativar acessibilidade\".";
@@ -108,7 +116,7 @@ public class Agente {
                 ctx.startActivity(abrir);
                 ouvinte.progresso("→ abrir_app \"" + app[0] + "\"");
                 historico.add("abrir_app \"" + app[0] + "\" (já está aberto)");
-                SystemClock.sleep(1500);
+                esperarApp(s, app[1]);
             }
         }
         for (int passo = 1; passo <= maxPassos; passo++) {
@@ -164,7 +172,20 @@ public class Agente {
                     String t = acao.getString("texto");
                     descricao = "digitar \"" + t + "\"" + (e != null ? " em [" + e.numero + "]" : "");
                     ouvinte.progresso("→ " + descricao);
-                    if (!s.digitar(e, t)) descricao += " → não achei campo de texto";
+                    if (!s.digitar(e, t)) {
+                        descricao += " → não achei campo de texto";
+                    } else if (acao.optBoolean("enter", false)) {
+                        boolean appDeMensagem = false;
+                        for (String app : APPS_DE_MENSAGEM) if (tela.pacote.startsWith(app)) appDeMensagem = true;
+                        if (appDeMensagem) {
+                            descricao += " (não apertei Enter: aqui isso pode enviar a mensagem)";
+                        } else {
+                            SystemClock.sleep(250);
+                            s.enter();
+                            descricao += " + enter";
+                            ouvinte.progresso("→ enter");
+                        }
+                    }
                     break;
                 }
                 case "deslizar": {
@@ -186,7 +207,7 @@ public class Agente {
                             ctx.startActivity(i);
                         }
                         descricao = "abrir_app \"" + app[0] + "\"";
-                        SystemClock.sleep(1200);
+                        esperarApp(s, app[1]);
                     }
                     ouvinte.progresso("→ " + descricao);
                     break;
@@ -219,7 +240,8 @@ public class Agente {
                     SystemClock.sleep(1500);
             }
 
-            SystemClock.sleep(800);
+            // espera a tela reagir (olha a cada 0,15 s) em vez de esperar sempre 0,8 s
+            if (!tipo.equals("esperar") && !tipo.equals("abrir_app")) s.esperarTelaAssentar(antes, 1500);
             CleitinService s2 = CleitinService.get();
             if (s2 != null && !tipo.equals("esperar") && s2.lerTela().assinatura().equals(antes)) {
                 descricao += " → a tela NÃO mudou";

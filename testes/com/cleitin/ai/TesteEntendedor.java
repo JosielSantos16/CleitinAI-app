@@ -29,6 +29,11 @@ public class TesteEntendedor {
         bate("RETOMAR", "continua a música");
         bate("RETOMAR", "bota o que eu tava ouvindo");
         bate("RETOMAR", "volta a tocar");
+        bate("MINHA_PLAYLIST", "toca a playlist do roupa nova na minha biblioteca");
+        bate("BAIXAR_APP", "baixa o app do Nubank");
+        bate("BAIXAR_APP", "instala o duolingo");
+        bate("BAIXAR_APP", "baixar o aplicativo Mercado Livre da play store");
+        if (P("BAIXAR_APP").matcher("baixa o volume").matches() && P("VOLUME_REL").matcher("baixa o volume").matches()) System.out.println("ok (volume vem antes na ordem)");
         // ---- abrir apps
         bate("ABRIR", "entra no zap");
         bate("ABRIR", "abre o insta");

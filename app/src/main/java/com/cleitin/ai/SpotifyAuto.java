@@ -81,9 +81,51 @@ final class SpotifyAuto {
         AccessibilityNodeInfo play = esperar(s, t -> (t.equals("tocar") || t.equals("play") || t.equals("reproduzir")
                 || t.startsWith("tocar ") || t.startsWith("play ") || t.startsWith("reproduzir "))
                 && !t.contains("aleat") && !t.contains("shuffle") && !t.contains("previa") && !t.contains("preview"), 4000);
-        if (play == null) return "Abri a playlist \"" + nome + "\", mas não achei o botão de tocar.";
-        s.clicar(play);
-        return "Tocando a sua playlist \"" + nome + "\".";
+        if (play == null) {
+            // pelo id interno do botão (quando ele não tem nome)
+            play = s.acharNoPorId(id -> id.startsWith(PACOTE) && id.contains("play") && !id.contains("shuffle")
+                    && !id.contains("playlist") && !id.contains("player") && !id.contains("now_playing"));
+        }
+        if (play != null && s.clicar(play)) {
+            if (esperarTocar(ctx)) return "Tocando a sua playlist \"" + nome + "\".";
+        }
+        // plano B: toca na primeira música da lista (começa do início)
+        if (tocarPrimeiraMusica(s, nome) && esperarTocar(ctx)) return "Tocando a sua playlist \"" + nome + "\" do começo.";
+        return "Abri a playlist \"" + nome + "\", mas não consegui dar play. Toque no botão de play.";
+    }
+
+    private static boolean esperarTocar(Context ctx) {
+        android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        for (int i = 0; i < 20; i++) {
+            if (am.isMusicActive()) return true;
+            SystemClock.sleep(150);
+        }
+        return am.isMusicActive();
+    }
+
+    /** Na tela da playlist, toca na primeira linha de música (linha com título e artista). */
+    private static boolean tocarPrimeiraMusica(CleitinService s, String nomePlaylist) {
+        AccessibilityNodeInfo lista = s.listaPrincipal();
+        if (lista == null) return false;
+        String np = Regras.normalizar(nomePlaylist);
+        for (int i = 0; i < lista.getChildCount(); i++) {
+            AccessibilityNodeInfo linha = lista.getChild(i);
+            if (linha == null || !linha.isClickable()) continue;
+            List<String> textos = new java.util.ArrayList<>();
+            juntarTextos(linha, textos, 0);
+            if (textos.size() < 2) continue; // linha de música tem título e artista
+            String primeiro = Regras.normalizar(textos.get(0));
+            if (primeiro.equals(np) || primeiro.contains("tocar") || primeiro.contains("aleat") || primeiro.contains("baixar")
+                    || primeiro.contains("adicionar") || primeiro.contains("ordenar")) continue;
+            return linha.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        return false;
+    }
+
+    private static void juntarTextos(AccessibilityNodeInfo n, List<String> l, int prof) {
+        if (n == null || prof > 8) return;
+        if (n.getText() != null && n.getText().toString().trim().length() > 0) l.add(n.getText().toString().trim());
+        for (int i = 0; i < n.getChildCount(); i++) juntarTextos(n.getChild(i), l, prof + 1);
     }
 
     /** Um item da tela com o nome da playlist que não seja o campo de busca. */

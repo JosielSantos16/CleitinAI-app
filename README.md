@@ -18,6 +18,15 @@ Download: https://github.com/JosielSantos16/CleitinAI-app/releases/latest/downlo
   (como se você tivesse falado), confere o app aberto, a música tocando e a tela, mede o tempo e gera um relatório.
   Não testa a voz nem o microfone. Nenhum teste liga de verdade para ninguém.
 
+## Novidades da v1.5
+
+- Spotify: "toca a playlist X na minha biblioteca" acha a playlist e agora aperta o play (pelo botão ou tocando na 1ª música).
+- "baixa o app X" / "instala o X": abre a Play Store, entra no app certo (pulando anúncios) e toca em Instalar.
+- Mais rápido: o agente espera só até a tela mudar (em vez de tempo fixo), digita e pesquisa no mesmo passo, pensa mais curto.
+- Escuta melhor: espera mais antes de achar que você parou de falar, usa a frase parcial quando o Google "perde" o fim,
+  e mostra o que está ouvindo.
+- Modo atento não te ignora mais logo depois do "Cleitin": por 30 s após o nome ou um pedido, tudo que você falar vale.
+
 ## Novidades da v1.4 — a "IA própria" (sem internet, sem cota)
 
 - Entende o mesmo pedido dito de jeitos diferentes: troca sinônimos ("bota/põe/quero ouvir" = toca, "zap" = WhatsApp,

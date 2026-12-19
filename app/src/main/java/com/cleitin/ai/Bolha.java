@@ -136,6 +136,7 @@ public class Bolha {
     /** Ação esperando um "sim" (ex.: ligar no WhatsApp). */
     private Runnable pendente;
     private boolean bipar = false;
+    private String ultimoParcial = "";
     private Button botaoEncerrar;
     private static final java.util.regex.Pattern SIM = java.util.regex.Pattern.compile(
             "^(sim|pode|pode sim|pode ligar|liga|ligar|isso|confirma|confirmo|claro|com certeza|ok|beleza|manda|vai|faz)\\b.*");
@@ -552,7 +553,12 @@ public class Bolha {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                // espera um pouco mais de silêncio antes de achar que você terminou (não corta a frase no meio)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
+        ultimoParcial = "";
         ouvindo = true;
         bola.estado(BolaView.OUVINDO);
         if (bipar) {
@@ -574,13 +580,28 @@ public class Bolha {
         @Override public void onRmsChanged(float v) { }
         @Override public void onBufferReceived(byte[] b) { }
         @Override public void onEndOfSpeech() { }
-        @Override public void onPartialResults(Bundle b) { }
+        @Override public void onPartialResults(Bundle b) {
+            ArrayList<String> p = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (p != null && !p.isEmpty() && p.get(0) != null && !p.get(0).trim().isEmpty()) {
+                ultimoParcial = p.get(0).trim();
+                mostrarBalao("🎤 " + ultimoParcial, 0); // mostra o que está ouvindo
+            }
+        }
         @Override public void onEvent(int t, Bundle b) { }
 
         @Override
         public void onError(int erro) {
             pararDeOuvir();
             boolean silencio = erro == SpeechRecognizer.ERROR_NO_MATCH || erro == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+            // "surdo": às vezes o Google entende a frase pela metade e depois diz "não entendi".
+            // Se já tinha ouvido um pedaço, usa esse pedaço em vez de jogar fora.
+            if (silencio && ultimoParcial.split("\\s+").length >= 2) {
+                Bundle b = new Bundle();
+                b.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, new ArrayList<>(java.util.Collections.singletonList(ultimoParcial)));
+                ultimoParcial = "";
+                onResults(b);
+                return;
+            }
             if (pendente != null) {
                 pendente = null;
                 conversando = false;
@@ -590,7 +611,7 @@ public class Bolha {
             }
             if (atento) {
                 if (atentoExpirou()) { encerrarAtento("Vou ficar quieto agora. É só chamar, " + Voz.tratamento(config) + "."); return; }
-                if (!confirmado && ++ignorados >= 2) { encerrarAtento(null); return; } // acordou por engano
+                if (!confirmado && silencio && ++ignorados >= 3) { encerrarAtento(null); return; } // acordou por engano
                 errosSeguidos = silencio ? 0 : errosSeguidos + 1;
                 if (errosSeguidos > 4) { encerrarAtento("Estou com problema no microfone (" + erro + ")."); return; }
                 ui.postDelayed(Bolha.this::ouvirSeAtento, silencio ? 250 : 1200); // silêncio: continua ouvindo
@@ -644,7 +665,9 @@ public class Bolha {
                     ui.postDelayed(Bolha.this::ouvirSeAtento, 600);
                     return;
                 }
-                processar(falado, !chamou);
+                // logo depois do "Cleitin" (ou de um pedido) é com ele, com certeza: não filtra nada por 30 s
+                boolean recente = System.currentTimeMillis() - ultimoPedido < 30_000;
+                processar(falado, !chamou && !recente);
                 return;
             }
             if (DESPEDIDA.matcher(Regras.normalizar(falado)).matches()) {
@@ -680,8 +703,7 @@ public class Bolha {
 
     /** Ouviu algo que não era para ele: mostra discretamente e continua atento. */
     private void ignorar(String falado) {
-        mostrarBalao("(não era comigo: “" + falado + "”)", 2500);
-        if (!confirmado && ++ignorados >= 2) { encerrarAtento(null); return; }
+        mostrarBalao("(não era comigo: “" + falado + "”. Se era, comece com \"Cleitin\")", 3000);
         ui.postDelayed(this::ouvirSeAtento, 300);
     }
 
