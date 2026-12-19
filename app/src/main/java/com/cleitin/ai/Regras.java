@@ -840,22 +840,9 @@ public class Regras {
 
     /** Continua de onde parou: o botão "play" vai para o último app de música (o Spotify lembra a playlist e a música). */
     private String retomarSpotify() {
-        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-        Runnable play = () -> {
-            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
-            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
-        };
-        Intent abrirSpotify = ctx.getPackageManager().getLaunchIntentForPackage("com.spotify.music");
-        if (abrirSpotify != null) {
-            abrir(abrirSpotify); // com o Spotify aberto, o "play" vai certo para ele
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(play, 2500);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                if (!am.isMusicActive()) play.run(); // segunda tentativa, se o Spotify demorou a abrir
-            }, 5000);
-        } else {
-            play.run();
-        }
-        return "Continuando de onde você parou.";
+        emSegundoPlano(() -> SpotifyAuto.retomar(ctx));
+        abriuAlgo = true;
+        return "Continuando de onde você parou…";
     }
 
     // ================================================================ livros em PDF (Acrobat)
@@ -1051,7 +1038,12 @@ public class Regras {
                 .putExtra(android.app.SearchManager.QUERY, q)
                 .putExtra("android.intent.extra.focus", "vnd.android.cursor.item/*")
                 .setPackage("com.spotify.music");
-        if (abrir(i)) return "Tocando \"" + q + "\" no Spotify.";
+        if (abrir(i)) {
+            // confere se começou a tocar; se não, procura e aperta o play pela tela
+            final String pedido = q;
+            emSegundoPlano(() -> SpotifyAuto.tocarBusca(ctx, pedido));
+            return "Tocando \"" + q + "\" no Spotify…";
+        }
         Intent busca = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(q)));
         if (abrir(busca)) return "Abri a busca de \"" + q + "\" no Spotify. Toque no resultado para ouvir.";
         return "O Spotify não está instalado.";

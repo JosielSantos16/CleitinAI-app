@@ -78,20 +78,92 @@ final class SpotifyAuto {
         SystemClock.sleep(250);
 
         // 3) botão de tocar da playlist (o verde grande), não o "aleatório"
-        AccessibilityNodeInfo play = esperar(s, t -> (t.equals("tocar") || t.equals("play") || t.equals("reproduzir")
-                || t.startsWith("tocar ") || t.startsWith("play ") || t.startsWith("reproduzir "))
-                && !t.contains("aleat") && !t.contains("shuffle") && !t.contains("previa") && !t.contains("preview"), 4000);
-        if (play == null) {
-            // pelo id interno do botão (quando ele não tem nome)
-            play = s.acharNoPorId(id -> id.startsWith(PACOTE) && id.contains("play") && !id.contains("shuffle")
-                    && !id.contains("playlist") && !id.contains("player") && !id.contains("now_playing"));
-        }
-        if (play != null && s.clicar(play)) {
-            if (esperarTocar(ctx)) return "Tocando a sua playlist \"" + nome + "\".";
-        }
+        if (apertarPlay(ctx, s, 4000)) return "Tocando a sua playlist \"" + nome + "\".";
         // plano B: toca na primeira música da lista (começa do início)
         if (tocarPrimeiraMusica(s, nome) && esperarTocar(ctx)) return "Tocando a sua playlist \"" + nome + "\" do começo.";
         return "Abri a playlist \"" + nome + "\", mas não consegui dar play. Toque no botão de play.";
+    }
+
+    /** Acha o botão de play da tela do Spotify (pelo nome ou pelo id) e aperta; confere se começou a tocar. */
+    static boolean apertarPlay(Context ctx, CleitinService s, long esperaMs) {
+        AccessibilityNodeInfo play = esperar(s, t -> (t.equals("tocar") || t.equals("play") || t.equals("reproduzir")
+                || t.equals("retomar") || t.equals("continuar") || t.startsWith("tocar ") || t.startsWith("play ")
+                || t.startsWith("reproduzir "))
+                && !t.contains("aleat") && !t.contains("shuffle") && !t.contains("previa") && !t.contains("preview"), esperaMs);
+        if (play == null) {
+            play = s.acharNoPorId(id -> id.startsWith(PACOTE) && (id.contains("play_pause") || id.contains("play_button")
+                    || id.endsWith("/play")) && !id.contains("shuffle"));
+        }
+        return play != null && s.clicar(play) && esperarTocar(ctx);
+    }
+
+    /**
+     * "Toca X": pede ao Spotify para tocar; se em 3 s não começou, abre a busca do Spotify, toca no primeiro
+     * resultado e, se cair numa página (artista, álbum, playlist), aperta o play.
+     */
+    static String tocarBusca(Context ctx, String q) {
+        CleitinService s = CleitinService.get();
+        if (esperarTocarPor(ctx, 3000)) return "Tocando \"" + q + "\" no Spotify.";
+        if (s == null) return "Abri o Spotify, mas para apertar o play preciso da acessibilidade ativa.";
+        Intent busca = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(q)))
+                .setPackage(PACOTE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { ctx.startActivity(busca); } catch (Exception e) { return "Não consegui abrir a busca do Spotify."; }
+        if (!esperarSpotify(s)) return "O Spotify não abriu a tempo.";
+        // primeiro resultado (linha com título e mais um texto), esperando a busca carregar
+        AccessibilityNodeInfo primeiro = null;
+        for (long fim = SystemClock.uptimeMillis() + 5000; primeiro == null && SystemClock.uptimeMillis() < fim; ) {
+            primeiro = primeiroResultado(s);
+            if (primeiro == null) SystemClock.sleep(POLL);
+        }
+        if (primeiro == null) return "Abri a busca de \"" + q + "\" no Spotify, mas não achei resultado para tocar.";
+        primeiro.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        if (esperarTocarPor(ctx, 2500)) return "Tocando \"" + q + "\" no Spotify.";
+        if (apertarPlay(ctx, s, 3000)) return "Tocando \"" + q + "\" no Spotify.";
+        return "Abri \"" + q + "\" no Spotify, mas não consegui dar play.";
+    }
+
+    /** "Continua de onde parei": abre o Spotify, manda o play e, se não tocar, aperta o play da tela. */
+    static String retomar(Context ctx) {
+        CleitinService s = CleitinService.get();
+        android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        Intent abrir = ctx.getPackageManager().getLaunchIntentForPackage(PACOTE);
+        if (abrir != null) {
+            ctx.startActivity(abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            if (s != null) esperarSpotify(s); else SystemClock.sleep(2500);
+        }
+        for (int k = 0; k < 2; k++) {
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+            if (esperarTocarPor(ctx, 2000)) return "Continuando de onde você parou.";
+        }
+        if (s != null && apertarPlay(ctx, s, 2500)) return "Continuando de onde você parou.";
+        return "Abri o Spotify, mas ele não começou a tocar. Toque no play.";
+    }
+
+    private static boolean esperarTocarPor(Context ctx, long ms) {
+        android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        for (long fim = SystemClock.uptimeMillis() + ms; SystemClock.uptimeMillis() < fim; ) {
+            if (am.isMusicActive()) return true;
+            SystemClock.sleep(POLL);
+        }
+        return am.isMusicActive();
+    }
+
+    /** Na lista de resultados da busca, a primeira linha "de verdade" (pula filtros como Músicas/Artistas). */
+    private static AccessibilityNodeInfo primeiroResultado(CleitinService s) {
+        AccessibilityNodeInfo lista = s.listaPrincipal();
+        if (lista == null) return null;
+        for (int i = 0; i < lista.getChildCount(); i++) {
+            AccessibilityNodeInfo linha = lista.getChild(i);
+            if (linha == null || !linha.isClickable() || !linha.isVisibleToUser()) continue;
+            List<String> textos = new java.util.ArrayList<>();
+            juntarTextos(linha, textos, 0);
+            if (textos.size() < 2) continue;
+            String t0 = Regras.normalizar(textos.get(0));
+            if (t0.matches("(musicas|artistas|playlists|albuns|podcasts|perfis|generos|tudo|buscas recentes|limpar.*)")) continue;
+            return linha;
+        }
+        return null;
     }
 
     private static boolean esperarTocar(Context ctx) {
