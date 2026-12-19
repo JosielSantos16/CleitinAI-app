@@ -555,9 +555,7 @@ public class Bolha {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                // espera um pouco mais de silêncio antes de achar que você terminou (não corta a frase no meio)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
+                ;
         ultimoParcial = "";
         ouvindo = true;
         bola.estado(BolaView.OUVINDO);
@@ -633,6 +631,12 @@ public class Bolha {
         public void onResults(Bundle b) {
             pararDeOuvir();
             ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (r != null) r.removeIf(x -> x == null || x.trim().isEmpty());
+            if ((r == null || r.isEmpty()) && !ultimoParcial.isEmpty()) {
+                // alguns celulares mandam o texto só nos "pedaços" e o resultado final vem vazio
+                r = new ArrayList<>(java.util.Collections.singletonList(ultimoParcial));
+            }
+            ultimoParcial = "";
             if (r == null || r.isEmpty()) {
                 dizer("Não entendi. Toque e fale de novo.", false);
                 return;
