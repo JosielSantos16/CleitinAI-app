@@ -757,7 +757,8 @@ public class Bolha {
         bola.estado(BolaView.PENSANDO);
         dizer("“" + comando + "”\nPensando…", false);
         new Thread(() -> {
-            String traduzido = Interprete.traduzir(config.criarCerebroRapido(), comando);
+            // pedido de várias etapas vai direto para o agente (pula uma consulta à IA: ~1 a 2 s mais rápido)
+            String traduzido = Interprete.ehTarefa(comando) ? null : Interprete.traduzir(config.criarCerebroRapido(), comando);
             ui.post(() -> {
                 String resp = null;
                 Regras r2 = new Regras(servico, null);

@@ -40,6 +40,17 @@ public final class Interprete {
             + "Mantenha nomes, textos e números exatamente como a pessoa disse.";
 
     /**
+     * Pedido com cara de tarefa de várias etapas ("abre o youtube e pesquisa X", "entra no insta e curte a última
+     * foto"): não vale a pena perguntar se é um comando rápido; vai direto para o agente.
+     */
+    static boolean ehTarefa(String pedido) {
+        String n = Regras.normalizar(pedido);
+        int palavras = n.split(" ").length;
+        return palavras >= 7 || n.matches(".*\\b(e depois|depois|e)\\b (pesquis|procur|busc|clic|toc|abr|mand|escrev|digit|curt|"
+                + "respond|mostr|ve |ver |le |ler|coloc|bot|entr|selecion|escolh|baix|instal|compart|salv|copi).*");
+    }
+
+    /**
      * O cérebro reduziu um pedido longo a só "abre X"? Então ele jogou fora o resto do pedido
      * ("abre o acrobat o livro de gramática no capítulo de conjunções"). Melhor mandar para o agente.
      */

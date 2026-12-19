@@ -451,7 +451,8 @@ public class MainActivity extends Activity {
         adicionar("sistema", "Pensando…");
         botaoEnviar.setEnabled(false);
         new Thread(() -> {
-            String traduzido = Interprete.traduzir(config.criarCerebroRapido(), comando);
+            // pedido de várias etapas vai direto para o agente (pula uma consulta à IA: ~1 a 2 s mais rápido)
+            String traduzido = Interprete.ehTarefa(comando) ? null : Interprete.traduzir(config.criarCerebroRapido(), comando);
             ui.post(() -> {
                 botaoEnviar.setEnabled(true);
                 String resp = null;

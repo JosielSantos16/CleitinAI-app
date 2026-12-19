@@ -55,6 +55,8 @@ public class Agente {
             + "- Se a tela não mudou depois de uma ação, tente algo diferente.\n"
             + "- Quando terminar, ou se a tela já responde a pergunta, use concluido.\n"
             + "- Seja rápido: \"pensamento\" com no máximo 10 palavras. Em buscas, digite já com \"enter\": true.\n"
+            + "- Se esta ação TERMINA o pedido (ex.: tocar no vídeo/música/conversa pedida), acrescente "
+            + "\"fim\": true e \"resposta\": \"resumo curto\" na mesma ação, para não gastar outro passo.\n"
             + "Exemplo: pedido \"vai em Wi-Fi\" e a tela tem [2] \"Conexões / Wi-Fi • Bluetooth\" -> "
             + "{\"pensamento\": \"O Wi-Fi fica em Conexões\", \"acao\": \"tocar\", \"id\": 2}";
 
@@ -245,6 +247,9 @@ public class Agente {
             CleitinService s2 = CleitinService.get();
             if (s2 != null && !tipo.equals("esperar") && s2.lerTela().assinatura().equals(antes)) {
                 descricao += " → a tela NÃO mudou";
+            }
+            if (acao.optBoolean("fim", false) && !descricao.contains("NÃO mudou") && !descricao.contains("não ")) {
+                return acao.optString("resposta", "Pronto.");
             }
             if (descricao.equals(ultimaAcao)) descricao += " (repetida: tente outra coisa)";
             ultimaAcao = descricao;

@@ -18,6 +18,11 @@ Download: https://github.com/JosielSantos16/CleitinAI-app/releases/latest/downlo
   (como se você tivesse falado), confere o app aberto, a música tocando e a tela, mede o tempo e gera um relatório.
   Não testa a voz nem o microfone. Nenhum teste liga de verdade para ninguém.
 
+## Novidades da v1.6 — modo agente mais rápido
+
+- Pedido de várias etapas ("abre o YouTube e pesquisa X") vai direto para o agente, sem a consulta extra de "é comando rápido?".
+- O agente termina no mesmo passo da última ação ("fim": true), sem gastar uma volta só para dizer "concluído".
+
 ## Novidades da v1.5
 
 - Spotify: "toca a playlist X na minha biblioteca" acha a playlist e agora aperta o play (pelo botão ou tocando na 1ª música).
