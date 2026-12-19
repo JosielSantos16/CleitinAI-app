@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- banner do menu de apps da TV (320 x 180) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="135" android:startColor="#2A2160" android:endColor="#0E0B21" />
+        </shape>
+    </item>
+    <item android:width="160dp" android:height="160dp" android:gravity="center"
+        android:drawable="@drawable/ic_launcher_fg" />
+</layer-list>

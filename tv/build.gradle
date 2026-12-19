@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Cleitin TV: o assistente instalado na Android TV (usa o microfone do controle).
+android {
+    namespace 'com.cleitin.tv'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.cleitin.tv'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+
+    // mesma chave fixa do app do celular (versões novas instalam por cima)
+    def chave = rootProject.file('app/cleitin.keystore')
+    signingConfigs {
+        fixa {
+            if (chave.exists()) {
+                storeFile chave
+                storePassword System.getenv('KEYSTORE_SENHA')
+                keyAlias 'cleitin'
+                keyPassword System.getenv('KEYSTORE_SENHA')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (chave.exists()) signingConfig signingConfigs.fixa
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

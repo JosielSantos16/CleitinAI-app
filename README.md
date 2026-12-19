@@ -4,6 +4,13 @@ Assistente estilo Jarvis que **mora no celular**: você fala ou digita, e ele ab
 
 Versão para PC (Python + ADB): projeto `CleitinAI`.
 
+## Cleitin TV (Android TV)
+
+App separado (`tv/`, pacote `com.cleitin.tv`) para instalar na TV. Abre já ouvindo pelo microfone do controle;
+aperte OK para falar de novo. Sem IA: abrir apps (Netflix, YouTube, Globoplay, Prime Video, Disney+, Max...),
+procurar no YouTube/Netflix, volume, pausar/continuar/avançar, voltar, tela inicial, "clica em X", contas e horas.
+Download: https://github.com/JosielSantos16/CleitinAI-app/releases/latest/download/CleitinTV.apk
+
 ## Testes
 
 - **Frases (automático):** a cada mudança, o GitHub roda `testes/rodar.sh` (cada frase tem que virar o comando certo). Se algum falhar, o APK não sai.

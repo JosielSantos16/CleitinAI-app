@@ -57,18 +57,22 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Renomear
-        run: cp app/build/outputs/apk/debug/app-debug.apk CleitinAI.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk CleitinAI.apk
+          cp tv/build/outputs/apk/debug/tv-debug.apk CleitinTV.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: CleitinAI-apk
-          path: CleitinAI.apk
+          path: |
+            CleitinAI.apk
+            CleitinTV.apk
 
       - name: Publicar na página de releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" CleitinAI.apk \
+          gh release create "build-${{ github.run_number }}" CleitinAI.apk CleitinTV.apk \
             --title "CleitinAI (build ${{ github.run_number }})" \
-            --notes "Baixe o CleitinAI.apk abaixo e instale no celular." \
+            --notes "CleitinAI.apk = celular. CleitinTV.apk = Android TV." \
             --latest
