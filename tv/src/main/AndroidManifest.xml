@@ -47,6 +47,16 @@
             </intent-filter>
         </activity>
 
+        <!-- colocar a chave do Claude pelo ADB (só o ADB pode: permissão DUMP) -->
+        <receiver
+            android:name=".TvChave"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.cleitin.tv.CHAVE" />
+            </intent-filter>
+        </receiver>
+
         <!-- acessibilidade: voltar, ir para o início e "clica em X" na tela da TV -->
         <service
             android:name=".TvService"

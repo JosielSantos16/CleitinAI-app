@@ -59,6 +59,9 @@ public class TvActivity extends Activity {
             }
         });
         adicionar("cleitin", "Pois não, senhor? Aperte OK no controle (ou o botão Falar) e diga o que quer.");
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
+        }
     }
 
     @Override
@@ -79,6 +82,7 @@ public class TvActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (reconhecedor != null) reconhecedor.destroy();
         if (tts != null) tts.shutdown();
         super.onDestroy();
     }
@@ -123,6 +127,12 @@ public class TvActivity extends Activity {
         Button acess = botao("Ativar acessibilidade", false);
         acess.setOnClickListener(v -> abrirAcessibilidade());
         esq.addView(acess, margem(12));
+        Button mic = botao("Testar microfone", false);
+        mic.setOnClickListener(v -> testarMicrofone());
+        esq.addView(mic, margem(12));
+        Button claude = botao("Chave do Claude", false);
+        claude.setOnClickListener(v -> pedirChave());
+        esq.addView(claude, margem(12));
         raiz.addView(esq, new LinearLayout.LayoutParams(dp(300), -1));
 
         // direita: conversa
@@ -180,7 +190,11 @@ public class TvActivity extends Activity {
     }
 
     private void atualizarEstado() {
-        estado.setText(TvService.get() != null ? "Acessibilidade ✓" : "Acessibilidade desligada\n(\"volta\" e \"clica em\" não funcionam)");
+        String a = TvService.get() != null ? "Acessibilidade ✓" : "Acessibilidade desligada";
+        String c = TvIA.chave(this).isEmpty() ? "Claude: sem chave" : "Claude ✓";
+        String v = "";
+        try { v = "  ·  v" + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignorado) { }
+        estado.setText(a + "\n" + c + v);
     }
 
     private void dizer(String texto) {
@@ -202,8 +216,78 @@ public class TvActivity extends Activity {
         return super.onKeyDown(codigo, e);
     }
 
+    private android.speech.SpeechRecognizer reconhecedor;
+    private boolean ouvindo = false;
+
     private void ouvir() {
         if (ttsPronto) tts.stop();
+        if (ouvindo) return;
+        // 1º jeito: ouvir aqui dentro (mostra o que aconteceu, inclusive quando não chega som)
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                && android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            ouvirAqui();
+            return;
+        }
+        ouvirPeloGoogle();
+    }
+
+    private void ouvirAqui() {
+        if (reconhecedor == null) {
+            reconhecedor = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+            reconhecedor.setRecognitionListener(new android.speech.RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle p) { estado.setText("🎤 Ouvindo… pode falar"); }
+                @Override public void onBeginningOfSpeech() { estado.setText("🎤 Ouvindo você…"); }
+                @Override public void onRmsChanged(float db) { }
+                @Override public void onBufferReceived(byte[] b) { }
+                @Override public void onEndOfSpeech() { estado.setText("Entendendo…"); }
+                @Override public void onPartialResults(Bundle p) { }
+                @Override public void onEvent(int t, Bundle p) { }
+                @Override public void onError(int erro) {
+                    ouvindo = false;
+                    logo.estado(BolaView.PRONTO);
+                    atualizarEstado();
+                    if (erro == android.speech.SpeechRecognizer.ERROR_NO_MATCH || erro == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        dizer("Não ouvi nada, senhor. Se você falou, o microfone do controle pode não estar chegando até mim: "
+                                + "toque em \"Testar microfone\".");
+                    } else if (erro == android.speech.SpeechRecognizer.ERROR_AUDIO || erro == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        dizer("Não consegui usar o microfone (erro " + erro + "). Vou tentar pelo Google.");
+                        ouvirPeloGoogle();
+                    } else {
+                        dizer("O reconhecimento de voz deu erro " + erro + ". Vou tentar pelo Google.");
+                        ouvirPeloGoogle();
+                    }
+                }
+                @Override public void onResults(Bundle r) {
+                    ouvindo = false;
+                    logo.estado(BolaView.PRONTO);
+                    atualizarEstado();
+                    ArrayList<String> l = r.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (l == null || l.isEmpty()) { dizer("Não entendi, senhor."); return; }
+                    receber(l.get(0));
+                }
+            });
+        }
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+        ouvindo = true;
+        logo.estado(BolaView.OUVINDO);
+        estado.setText("Preparando o microfone…");
+        try {
+            reconhecedor.startListening(i);
+        } catch (Exception e) {
+            ouvindo = false;
+            ouvirPeloGoogle();
+        }
+    }
+
+    private void receber(String falado) {
+        adicionar("voce", falado);
+        executar(Comandos.interpretar(falado, this::appInstalado), falado);
+    }
+
+    private void ouvirPeloGoogle() {
+        if (ouvindo) return;
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
@@ -222,12 +306,13 @@ public class TvActivity extends Activity {
         super.onActivityResult(pedido, resultado, dados);
         if (pedido != OUVIR) return;
         logo.estado(BolaView.PRONTO);
-        if (resultado != RESULT_OK || dados == null) return;
+        if (resultado != RESULT_OK || dados == null) {
+            dizer("Não ouvi nada, senhor. Toque em \"Testar microfone\" para ver se o som do controle chega até mim.");
+            return;
+        }
         ArrayList<String> r = dados.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        if (r == null || r.isEmpty()) return;
-        String falado = r.get(0);
-        adicionar("voce", falado);
-        executar(Comandos.interpretar(falado, this::appInstalado), falado);
+        if (r == null || r.isEmpty()) { dizer("Não entendi, senhor."); return; }
+        receber(r.get(0));
     }
 
     // ================================================================ fazer
@@ -289,8 +374,102 @@ public class TvActivity extends Activity {
                 }, 1500);
                 break;
             case CONFIGURACOES: abrir(new Intent(Settings.ACTION_SETTINGS)); dizer("Abrindo as configurações."); break;
-            default: dizer("Ainda não sei fazer isso na TV: \"" + falado + "\". Diga \"o que você sabe fazer\".");
+            default: perguntarAoClaude(falado);
         }
+    }
+
+    /** Frase fora da lista: o Claude traduz para um comando da TV ou responde a pergunta. */
+    private void perguntarAoClaude(String falado) {
+        if (TvIA.chave(this).isEmpty()) {
+            dizer("Ainda não sei fazer isso: \"" + falado + "\". Diga \"o que você sabe fazer\", ou coloque a chave do Claude "
+                    + "para eu entender mais coisas.");
+            return;
+        }
+        logo.estado(BolaView.PENSANDO);
+        StringBuilder apps = new StringBuilder();
+        for (String[] a : appsDaTv()) if (!a[1].equals(getPackageName())) apps.append(a[2]).append(", ");
+        new Thread(() -> {
+            String[] r;
+            try {
+                r = TvIA.pensar(this, falado, apps.toString());
+            } catch (Exception e) {
+                r = new String[]{null, "Não consegui falar com o Claude: " + e.getMessage()};
+            }
+            String[] fr = r;
+            ui.post(() -> {
+                logo.estado(BolaView.PRONTO);
+                if (fr[0] != null) {
+                    Comandos.Acao a = Comandos.interpretar(fr[0], this::appInstalado);
+                    if (a.tipo != Comandos.Tipo.NADA) {
+                        if (!fr[1].isEmpty()) adicionar("cleitin", "🤖 " + fr[1]);
+                        executar(a, fr[0]);
+                        return;
+                    }
+                }
+                dizer(fr[1].isEmpty() ? "Não sei fazer isso na TV, senhor." : fr[1]);
+            });
+        }, "cleitin-tv-claude").start();
+    }
+
+    /** Grava 3 segundos e diz se chegou som (para saber se o microfone do controle funciona com o app). */
+    private void testarMicrofone() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
+            dizer("Permita o microfone e toque em Testar de novo.");
+            return;
+        }
+        dizer("Fale alguma coisa por 3 segundos…");
+        new Thread(() -> {
+            int pico = -1;
+            String erro = null;
+            android.media.AudioRecord ar = null;
+            try {
+                int min = android.media.AudioRecord.getMinBufferSize(16000, android.media.AudioFormat.CHANNEL_IN_MONO,
+                        android.media.AudioFormat.ENCODING_PCM_16BIT);
+                ar = new android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                        android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16000));
+                ar.startRecording();
+                short[] buf = new short[1600];
+                long fim = System.currentTimeMillis() + 3500;
+                pico = 0;
+                while (System.currentTimeMillis() < fim) {
+                    int n = ar.read(buf, 0, buf.length);
+                    for (int k = 0; k < n; k++) pico = Math.max(pico, Math.abs(buf[k]));
+                }
+            } catch (Exception e) {
+                erro = e.getMessage();
+            } finally {
+                if (ar != null) { try { ar.stop(); } catch (Exception ignorado) { } ar.release(); }
+            }
+            int p = pico;
+            String er = erro;
+            ui.post(() -> {
+                if (er != null || p < 0) dizer("Esta TV não deixou o app usar o microfone (" + er + ").");
+                else if (p < 300) dizer("Não chegou som nenhum (nível " + p + "). O microfone do controle provavelmente só liga "
+                        + "quando você segura o botão do microfone ou do Assistente.");
+                else dizer("O microfone funciona (nível " + p + "). ✓");
+            });
+        }, "cleitin-tv-mic").start();
+    }
+
+    /** Digitar a chave com o controle (ou usar o comando ADB que aparece na tela). */
+    private void pedirChave() {
+        android.widget.EditText campo = new android.widget.EditText(this);
+        campo.setHint("sk-ant-...");
+        campo.setText(TvIA.chave(this));
+        campo.setSingleLine(true);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Chave do Claude")
+                .setMessage("Digite a chave, ou mais fácil: no notebook, com o ADB conectado na TV, rode:\n"
+                        + "adb shell am broadcast -n com.cleitin.tv/.TvChave -a com.cleitin.tv.CHAVE --es chave \"SUA_CHAVE\"")
+                .setView(campo)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    TvIA.salvar(this, campo.getText().toString(), null);
+                    atualizarEstado();
+                    dizer(TvIA.chave(this).isEmpty() ? "Chave apagada." : "Chave do Claude salva. ✓");
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void semAcessibilidade() {
